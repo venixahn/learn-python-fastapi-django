@@ -28,7 +28,7 @@ Expect experiments, half-finished ideas, and quite a few `print("why??")` statem
 ## 🚀 Getting Started
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/venixahn/learn-python-fastapi-django.git
 cd learn-python-fastapi-django
 # then try to remember whether it's `python` or `python3` on this machine
 ```
