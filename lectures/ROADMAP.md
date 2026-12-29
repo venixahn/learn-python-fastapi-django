@@ -4,38 +4,38 @@ This 40-lesson course assumes you can already read and write everyday Python. It
 
 The format follows the Java/Spring Boot companion project. Numbered notes go in `lectures/part-N-topic/`, with matching runnable examples in `code/part-N-topic/NN-topic/`. Each lesson poses a question, runs an example, and explains the observed output. Framework lessons use a small implementation or a trace through the installed library source. Record the interpreter and dependency versions when behavior depends on them.
 
+Lessons 01–12 are available. They use Python 3.14 and the standard library, with output captured on CPython 3.14.4. The syntax survey follows the [Python 3.14 language reference](https://docs.python.org/3.14/reference/) and its [grammar](https://docs.python.org/3.14/reference/grammar.html).
+
 ## Part 1 — Syntax review and precise semantics
 
 Use the language reference as a coverage checklist. Give each feature a concise explanation and one small example, grouping related forms together. Introduce async, typing, and class syntax here, then revisit how they work in the corresponding deep dives. Flag syntax that depends on the Python version.
 
-| Syntax area | What to skim |
-| --- | --- |
-| Source and literals | Indentation and suites, comments, line joining, identifiers and keywords, numeric and singleton literals, strings, bytes, escapes, and formatted strings |
-| Expressions and assignment | Displays for lists, tuples, dicts, and sets, unpacking, indexing and slicing, attribute access, calls, operator precedence, comparisons, boolean and conditional expressions, comprehensions, generator expressions, assignment expressions, and simple, annotated, augmented, and unpacking assignments |
-| Control flow and statements | `if`/`elif`/`else`, loops and loop `else`, `break`, `continue`, `match` patterns and guards, `pass`, `del`, `assert`, imports, `global`, and `nonlocal` |
-| Functions and classes | `def`, `lambda`, all parameter kinds, default arguments, annotations, `return`, `yield`, `yield from`, decorators, class headers and bodies, type aliases, and type parameter lists |
-| Errors, resources, and async | `raise`, `try`/`except`/`except*`/`else`/`finally`, `with`, `async def`, `await`, `async for`, `async with`, and async comprehensions |
+| Syntax area | What to skim | Lessons |
+| --- | --- | --- |
+| Source and literals | Indentation and suites, comments, line joining, identifiers and keywords, numeric and singleton literals, strings, bytes, escapes, and formatted strings | 01 |
+| Expressions and assignment | Displays for lists, tuples, dicts, and sets, unpacking, indexing and slicing, attribute access, calls, operator precedence, comparisons, boolean and conditional expressions, comprehensions, generator expressions, assignment expressions, and simple, annotated, augmented, and unpacking assignments | 01–02 |
+| Control flow and statements | `if`/`elif`/`else`, loops and loop `else`, `break`, `continue`, `match` patterns and guards, `pass`, `del`, `assert`, imports, `global`, and `nonlocal` | 01–03 |
+| Functions and classes | `def`, `lambda`, all parameter kinds, default arguments, annotations, `return`, `yield`, `yield from`, decorators, class headers and bodies, type aliases, and type parameter lists | 03 |
+| Errors, resources, and async | `raise`, `try`/`except`/`except*`/`else`/`finally`, `with`, `async def`, `await`, `async for`, `async with`, and async comprehensions | 04 |
 
-[Python language reference](https://docs.python.org/3/reference/)
-
-1. **Names, objects, and assignment.** Follow binding, aliasing, mutation, unpacking, and `+=`. Predict which objects change after a function call.
-2. **Expressions and control flow.** Revisit truthiness, short-circuiting, comprehensions, slicing, and pattern matching through cases where a small syntax change affects behavior.
-3. **Functions, scope, and decorators.** Trace argument binding, default evaluation, closures, and what a decorator receives and returns.
-4. **Exceptions and resource ownership.** Follow exceptions through a call stack, inspect tracebacks, and use context managers to make cleanup observable. Write tests for success and failure.
+1. **[Names, objects, and assignment](part-1-syntax-and-semantics/01-names-objects-and-assignment.md).** Follow binding, aliasing, mutation, unpacking, and `+=`. Predict which objects change after a function call.
+2. **[Expressions and control flow](part-1-syntax-and-semantics/02-expressions-and-control-flow.md).** Revisit truthiness, short-circuiting, comprehensions, slicing, and pattern matching through cases where a small syntax change affects behavior.
+3. **[Functions, scope, and decorators](part-1-syntax-and-semantics/03-functions-scope-and-decorators.md).** Trace argument binding, default evaluation, closures, and what a decorator receives and returns.
+4. **[Exceptions and resource ownership](part-1-syntax-and-semantics/04-exceptions-and-resource-ownership.md).** Follow exceptions through a call stack, inspect tracebacks, and use context managers to make cleanup observable. Write tests for success and failure.
 
 **Checkpoint** · Given a short, surprising Python program, predict its output and verify your reasoning with a test or debugger.
 
 ## Part 2 — Collections, objects, and execution
 
-5. **Sequences, stacks, and queues.** Compare `list`, `tuple`, and `deque`. Trace indexing, slicing, copying, and mutation. Measure how lists and deques behave when you add and remove items at either end.
-6. **Dictionaries, sets, and hashing.** Index records and deduplicate them. Explore dictionary insertion order, set operations, key requirements, and the link between `__eq__` and `__hash__` with a custom key type.
-7. **Choosing and combining collections.** Use `Counter` for counts, `defaultdict` for grouping, and `heapq` for priority. In a reading-list lab, preserve import order, deduplicate by ISBN, group by author, and find the most common tags.
+5. **[Sequences, stacks, and queues](part-2-collections-and-runtime/05-sequences-stacks-and-queues.md).** Compare `list`, `tuple`, and `deque`. Trace indexing, slicing, copying, and mutation. Measure how lists and deques behave when you add and remove items at either end.
+6. **[Dictionaries, sets, and hashing](part-2-collections-and-runtime/06-dictionaries-sets-and-hashing.md).** Index records and deduplicate them. Explore dictionary insertion order, set operations, key requirements, and the link between `__eq__` and `__hash__` with a custom key type.
+7. **[Choosing and combining collections](part-2-collections-and-runtime/07-choosing-and-combining-collections.md).** Use `Counter` for counts, `defaultdict` for grouping, and `heapq` for priority. In a reading-list lab, preserve import order, deduplicate by ISBN, group by author, and find the most common tags.
 
-8. **What `type` is and what a class is.** Draw the links among an instance, its class, and its metaclass. Create a simple class using both a `class` statement and three-argument `type`. Compare exact type checks with `isinstance`.
-9. **Attribute lookup, descriptors, and inheritance.** Explain where `obj.attr` comes from, why a method binds to an instance, how `property` works, and where `super()` looks next.
-10. **Protocols and object design.** Implement a small object that supports operations such as iteration or indexing. Compare ordinary classes, dataclasses, and composition. Use class-creation hooks where they solve a concrete problem.
-11. **Iterators, generators, and lazy work.** Expand a `for` loop into protocol calls. Build a lazy pipeline, trace when it pulls data, and verify cleanup when the consumer exits early.
-12. **Code objects, frames, and object lifetime.** Inspect live code with `inspect` and `dis`. Use weak references and a reference cycle to investigate lifetime. Distinguish Python's language guarantees from behavior observed in your CPython build.
+8. **[What `type` is and what a class is](part-2-collections-and-runtime/08-type-and-classes.md).** Draw the links among an instance, its class, and its metaclass. Create a simple class using both a `class` statement and three-argument `type`. Compare exact type checks with `isinstance`.
+9. **[Attribute lookup, descriptors, and inheritance](part-2-collections-and-runtime/09-attribute-lookup-descriptors-and-inheritance.md).** Explain where `obj.attr` comes from, why a method binds to an instance, how `property` works, and where `super()` looks next.
+10. **[Protocols and object design](part-2-collections-and-runtime/10-protocols-and-object-design.md).** Implement a small object that supports operations such as iteration or indexing. Compare ordinary classes, dataclasses, and composition. Use class-creation hooks where they solve a concrete problem.
+11. **[Iterators, generators, and lazy work](part-2-collections-and-runtime/11-iterators-generators-and-lazy-work.md).** Expand a `for` loop into protocol calls. Build a lazy pipeline, trace when it pulls data, and verify cleanup when the consumer exits early.
+12. **[Code objects, frames, and object lifetime](part-2-collections-and-runtime/12-code-objects-frames-and-object-lifetime.md).** Inspect live code with `inspect` and `dis`. Use weak references and a reference cycle to investigate lifetime. Distinguish Python's language guarantees from behavior observed in your CPython build.
 
 **Checkpoint** · Explain what happens from a class body executing to `obj.method()` running, and account for the state retained by a suspended generator.
 

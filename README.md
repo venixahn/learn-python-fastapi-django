@@ -23,8 +23,8 @@ The [40-lesson roadmap](lectures/ROADMAP.md) assumes you already know basic Pyth
 
 | Part | What we'll investigate |
 | --- | --- |
-| 1. Syntax and semantics | A quick syntax survey, then names, expressions, functions, and exceptions |
-| 2. Collections and runtime | Lists, tuples, dictionaries, sets, `type`, descriptors, generators, and frames |
+| 1. [Syntax and semantics](lectures/ROADMAP.md#part-1--syntax-review-and-precise-semantics) | A quick syntax survey, then names, expressions, functions, and exceptions |
+| 2. [Collections and runtime](lectures/ROADMAP.md#part-2--collections-objects-and-execution) | Lists, tuples, dictionaries, sets, `type`, descriptors, generators, and frames |
 | 3. Python projects | Imports, packaging, typing, testing, and releases |
 | 4. Concurrency | Threads, processes, coroutines, the event loop, and cancellation |
 | 5. Web foundations | HTTP, WSGI, ASGI, and a small app built by hand |
@@ -36,11 +36,16 @@ A reading-list importer, API, and web UI connect the lessons. Notes and runnable
 
 ## 🚀 Getting Started
 
+Parts 1 and 2 use the Python 3.14 standard library. From the repo root, confirm your interpreter and run the examples using the commands in each lesson. The recorded output comes from CPython 3.14.4.
+
 ```bash
 git clone https://github.com/venixahn/learn-python-fastapi-django.git
 cd learn-python-fastapi-django
-# then try to remember whether it's `python` or `python3` on this machine
+python3 --version
+python3 code/part-1-syntax-and-semantics/01-names-objects-and-assignment/bindings.py
 ```
+
+Start with [Names, objects, and assignment](lectures/part-1-syntax-and-semantics/01-names-objects-and-assignment.md).
 
 ## 📜 Rules of the Repo
 
