@@ -4,7 +4,7 @@ This 40-lesson course assumes you can already read and write everyday Python. It
 
 The format follows the Java/Spring Boot companion project. Numbered notes go in `lectures/part-N-topic/`, with matching runnable examples in `code/part-N-topic/NN-topic/`. Each lesson poses a question, runs an example, and explains the observed output. Framework lessons use a small implementation or a trace through the installed library source. Record the interpreter and dependency versions when behavior depends on them.
 
-Lessons 01–12 are available. They use Python 3.14 and the standard library, with output captured on CPython 3.14.4. The syntax survey follows the [Python 3.14 language reference](https://docs.python.org/3.14/reference/) and its [grammar](https://docs.python.org/3.14/reference/grammar.html).
+Lessons 01–28 are available. They use Python 3.14, with output captured on CPython 3.14.4. The syntax survey follows the [Python 3.14 language reference](https://docs.python.org/3.14/reference/) and its [grammar](https://docs.python.org/3.14/reference/grammar.html).
 
 ## Part 1 — Syntax review and precise semantics
 
@@ -43,10 +43,10 @@ Use the language reference as a coverage checklist. Give each feature a concise 
 
 ## Part 3 — Build and maintain a Python project
 
-13. **Imports, packages, and entry points.** Trace module discovery, `sys.modules`, top-level execution, circular imports, and the difference between running a file and running a module.
-14. **Environments, dependencies, and distribution.** Use `venv`, `pip`, and `pyproject.toml`. Resolve dependencies, build a wheel and source distribution, and install the wheel in a clean environment.
-15. **Typing and API boundaries.** Use generics, `Protocol`, and `Annotated` in a small library. Compare what the type checker can prove with what needs runtime validation.
-16. **Testing, tooling, and releases.** Use pytest, fixtures, integration tests, linting, type checking, and CI. Add useful logs and verify that the installed artifact works through its command-line entry point.
+13. **[Imports, packages, and entry points](part-3-python-projects/13-imports-packages-and-entry-points.md).** Trace module discovery, `sys.modules`, top-level execution, circular imports, and the difference between running a file and running a module.
+14. **[Environments, dependencies, and distribution](part-3-python-projects/14-environments-dependencies-and-distribution.md).** Use `venv`, `pip`, and `pyproject.toml`. Resolve dependencies, build a wheel and source distribution, and install the wheel in a clean environment.
+15. **[Typing and API boundaries](part-3-python-projects/15-typing-and-api-boundaries.md).** Use generics, `Protocol`, and `Annotated` in a small library. Compare what the type checker can prove with what needs runtime validation.
+16. **[Testing, tooling, and releases](part-3-python-projects/16-testing-tooling-and-releases.md).** Use pytest, fixtures, integration tests, linting, type checking, and CI. Add useful logs and verify that the installed artifact works through its command-line entry point.
 
 **Build** · Package a reading-list importer that streams records, validates them, and writes to SQLite. Test malformed input and rollback halfway through an import.
 
@@ -54,10 +54,10 @@ Use the language reference as a coverage checklist. Give each feature a concise 
 
 ## Part 4 — Concurrency and the event loop
 
-17. **Workloads, threads, processes, and the GIL.** Measure I/O-bound and CPU-bound work. Observe a race, fix it with synchronization, and interpret the results for the interpreter build you used.
-18. **Coroutines, awaitables, tasks, and futures.** Compare calling an async function, awaiting it directly, and scheduling it. Observe when `await` suspends and when it completes immediately.
-19. **How an event loop makes progress.** Build a small scheduler with ready work and timers. Then trace a real socket read in `asyncio` and reproduce a stall caused by blocking code.
-20. **Cancellation, backpressure, and shutdown.** Use `TaskGroup`, timeouts, bounded queues, and async context managers. Trace sibling cancellation, resource cleanup, and what happens when a producer outruns its consumer.
+17. **[Workloads, threads, processes, and the GIL](part-4-concurrency/17-workloads-threads-processes-and-the-gil.md).** Measure I/O-bound and CPU-bound work. Observe a race, fix it with synchronization, and interpret the results for the interpreter build you used.
+18. **[Coroutines, awaitables, tasks, and futures](part-4-concurrency/18-coroutines-awaitables-tasks-and-futures.md).** Compare calling an async function, awaiting it directly, and scheduling it. Observe when `await` suspends and when it completes immediately.
+19. **[How an event loop makes progress](part-4-concurrency/19-how-an-event-loop-makes-progress.md).** Build a small scheduler with ready work and timers. Then trace a real socket read in `asyncio` and reproduce a stall caused by blocking code.
+20. **[Cancellation, backpressure, and shutdown](part-4-concurrency/20-cancellation-backpressure-and-shutdown.md).** Use `TaskGroup`, timeouts, bounded queues, and async context managers. Trace sibling cancellation, resource cleanup, and what happens when a producer outruns its consumer.
 
 **Build** · Fetch records concurrently from a local test server. Give it a concurrency limit, a timeout, and a repeatable test for cancellation during I/O.
 
@@ -65,23 +65,37 @@ Use the language reference as a coverage checklist. Give each feature a concise 
 
 ## Part 5 — The boundary between the web server and your code
 
-21. **HTTP from the wire to a callable.** Inspect requests and responses with `curl`. Write a minimal WSGI callable and ASGI app, and trace the messages a server exchanges with the ASGI application.
-22. **Build a few framework mechanisms by hand.** Add a route table, middleware, explicit dependency wiring, and error mapping. Follow a request from input validation through a SQL transaction to the response.
+21. **[HTTP from the wire to a callable](part-5-web-foundations/21-http-from-the-wire-to-a-callable.md).** Inspect requests and responses with `curl`. Write a minimal WSGI callable and ASGI app, and trace the messages a server exchanges with the ASGI application.
+22. **[Build a few framework mechanisms by hand](part-5-web-foundations/22-build-framework-mechanisms-by-hand.md).** Add a route table, middleware, explicit dependency wiring, and error mapping. Follow a request from input validation through a SQL transaction to the response.
 
 **Checkpoint** · Explain what the server does, what the gateway interface specifies, and where your application takes control.
+
+**Connect the labs.** Export the records from [lesson 20](part-4-concurrency/20-cancellation-backpressure-and-shutdown.md) with `--output fetched.jsonl`. Use the installed `reading-list` command from [lesson 16](part-3-python-projects/16-testing-tooling-and-releases.md) as `reading-list fetched.jsonl books.sqlite3`. Pass that same database file to the server in [lesson 22](part-5-web-foundations/22-build-framework-mechanisms-by-hand.md) and request `GET /books` to see the imported records.
 
 [WSGI specification](https://peps.python.org/pep-3333/) · [ASGI specification](https://asgi.readthedocs.io/en/latest/specs/main.html)
 
 ## Part 6 — FastAPI in depth
 
-23. **Route registration and dispatch.** Trace a route decorator at import time, then follow a request through Starlette routing and FastAPI endpoint invocation.
-24. **Pydantic, validation, and OpenAPI.** Compare parsing, coercion, strict validation, and serialization. Inspect how request and response models affect the API contract and generated schema.
-25. **Dependencies, lifespan, and persistence.** Trace a dependency graph. Manage a database session and transaction through success and failure. Observe when app-level and request-level resources are acquired and released.
-26. **Auth, authorization, and API errors.** Distinguish identity, permissions, and input validation. Test access to an individual record and make error behavior consistent.
-27. **Sync, async, streaming, and WebSockets.** Observe where sync handlers execute, when an async handler stalls its peers, and what happens to a streaming response when a client disconnects. Give WebSockets a separate lab for connection lifetime.
-28. **API tests and production behavior.** Test the HTTP contract and database together, use dependency overrides where useful, then measure what happens when requests compete for workers or database connections.
+Set up a virtual environment from the repository root, then use its `python` for all six lessons. The [requirements file](../code/part-6-fastapi/requirements.txt) pins the versions used for the recorded examples.
+
+```sh
+python3 -m venv code/part-6-fastapi/.venv
+. code/part-6-fastapi/.venv/bin/activate
+python -m pip install -r code/part-6-fastapi/requirements.txt
+```
+
+In Windows PowerShell, activate with `code\part-6-fastapi\.venv\Scripts\Activate.ps1`. See [lesson 14](part-3-python-projects/14-environments-dependencies-and-distribution.md) if your Python installation lacks `ensurepip`.
+
+23. **[Route registration and dispatch](part-6-fastapi/23-route-registration-and-dispatch.md).** Trace a route decorator at import time, then follow a request through Starlette routing and FastAPI endpoint invocation.
+24. **[Pydantic, validation, and OpenAPI](part-6-fastapi/24-pydantic-validation-and-openapi.md).** Compare parsing, coercion, strict validation, and serialization. Inspect how request and response models affect the API contract and generated schema.
+25. **[Dependencies, lifespan, and persistence](part-6-fastapi/25-dependencies-lifespan-and-persistence.md).** Trace a dependency graph. Manage a database session and transaction through success and failure. Observe when app-level and request-level resources are acquired and released.
+26. **[Auth, authorization, and API errors](part-6-fastapi/26-auth-authorization-and-api-errors.md).** Distinguish identity, permissions, and input validation. Test access to an individual record and make error behavior consistent.
+27. **[Sync, async, streaming, and WebSockets](part-6-fastapi/27-sync-async-streaming-and-websockets.md).** Observe where sync handlers execute, when an async handler stalls its peers, and what happens to a streaming response when a client disconnects. Give WebSockets a separate lab for connection lifetime.
+28. **[API tests and production behavior](part-6-fastapi/28-api-tests-and-production-behavior.md).** Test the HTTP contract and database together, use dependency overrides where useful, then measure what happens when requests compete for workers or database connections.
 
 **Build** · Serve the imported records through a tested reading-list API. Capture one successful write, one rejected write, and one aborted stream.
+
+Pass the SQLite path created by [lesson 16's importer](part-3-python-projects/16-testing-tooling-and-releases.md) to the [FastAPI server in lesson 26](part-6-fastapi/26-auth-authorization-and-api-errors.md). It can serve the imported records alongside records created through its own API.
 
 [FastAPI dependencies](https://fastapi.tiangolo.com/tutorial/dependencies/) · [FastAPI concurrency](https://fastapi.tiangolo.com/async/)
 

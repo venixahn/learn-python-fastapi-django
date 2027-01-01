@@ -25,10 +25,10 @@ The [40-lesson roadmap](lectures/ROADMAP.md) assumes you already know basic Pyth
 | --- | --- |
 | 1. [Syntax and semantics](lectures/ROADMAP.md#part-1--syntax-review-and-precise-semantics) | A quick syntax survey, then names, expressions, functions, and exceptions |
 | 2. [Collections and runtime](lectures/ROADMAP.md#part-2--collections-objects-and-execution) | Lists, tuples, dictionaries, sets, `type`, descriptors, generators, and frames |
-| 3. Python projects | Imports, packaging, typing, testing, and releases |
-| 4. Concurrency | Threads, processes, coroutines, the event loop, and cancellation |
-| 5. Web foundations | HTTP, WSGI, ASGI, and a small app built by hand |
-| 6. FastAPI | Routing, validation, dependencies, authorization, and streaming |
+| 3. [Python projects](lectures/ROADMAP.md#part-3--build-and-maintain-a-python-project) | Imports, packaging, typing, testing, and releases |
+| 4. [Concurrency](lectures/ROADMAP.md#part-4--concurrency-and-the-event-loop) | Threads, processes, coroutines, the event loop, and cancellation |
+| 5. [Web foundations](lectures/ROADMAP.md#part-5--the-boundary-between-the-web-server-and-your-code) | HTTP, WSGI, ASGI, and a small app built by hand |
+| 6. [FastAPI](lectures/ROADMAP.md#part-6--fastapi-in-depth) | Routing, validation, dependencies, authorization, streaming, and load tests |
 | 7. Django | App setup, models, migrations, SQL, forms, and the sync/async boundary |
 | 8. Deployment and diagnosis | Logs, profiling, load testing, and debugging both frameworks |
 
@@ -36,7 +36,7 @@ A reading-list importer, API, and web UI connect the lessons. Notes and runnable
 
 ## 🚀 Getting Started
 
-Parts 1 and 2 use the Python 3.14 standard library. From the repo root, confirm your interpreter and run the examples using the commands in each lesson. The recorded output comes from CPython 3.14.4.
+The examples use Python 3.14 and the recorded output comes from CPython 3.14.4. Run commands from the repo root. Parts 1, 2, and 4 use the standard library. The packaging and web lessons list their setup, including a [shared virtual environment for FastAPI](lectures/ROADMAP.md#part-6--fastapi-in-depth).
 
 ```bash
 git clone https://github.com/venixahn/learn-python-fastapi-django.git

@@ -1,6 +1,6 @@
 # 12 — Code objects, frames, and object lifetime
 
-[Roadmap](../ROADMAP.md) · [Previous · 11 — Iterators, generators, and lazy work](11-iterators-generators-and-lazy-work.md)
+[Roadmap](../ROADMAP.md) · [Previous · 11 — Iterators, generators, and lazy work](11-iterators-generators-and-lazy-work.md) · [Next · 13 — Imports, packages, and entry points](../part-3-python-projects/13-imports-packages-and-entry-points.md)
 
 **Goal.** Separate instructions, function state, and live execution, then use references to explain what keeps an object alive.
 

@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-This repository is a Python, FastAPI, and Django curriculum. Start with `README.md` and `lectures/ROADMAP.md` for the lesson sequence. The published lessons cover Python syntax and semantics, collections, and runtime behavior.
+This repository is a Python, FastAPI, and Django curriculum. Start with `README.md` and `lectures/ROADMAP.md` for the lesson sequence.
 
 - `lectures/part-*/NN-topic.md` contains numbered lesson notes, worked experiments, and sample output.
 - `code/part-*/NN-topic/` contains the runnable scripts for the corresponding lesson. Match the part and lesson names when adding examples.
@@ -17,7 +17,7 @@ python3 --version
 python3 code/part-1-syntax-and-semantics/01-names-objects-and-assignment/bindings.py
 ```
 
-The first command checks your interpreter. The second runs the first lesson's bindings example. Each lesson lists commands for its own scripts. Run them directly without a build step or dependency installation.
+Each lesson lists its run commands. Follow its setup when an example uses a virtual environment, dependencies, or a local server.
 
 ## Coding and Lesson Conventions
 
@@ -25,7 +25,7 @@ Use four spaces for Python indentation, `snake_case` for modules and functions, 
 
 ## Verification
 
-The repository currently has no configured test suite, coverage threshold, formatter, or linter. Run each changed example on Python 3.14 and compare its behavior with the lesson text and sample output. Check that relative links resolve, including roadmap and previous/next links when adding or moving a lesson.
+Run each changed example on Python 3.14 and compare its behavior with the lesson text and sample output. Follow the lesson's test and tooling commands where provided. Check that relative links resolve, including roadmap and previous/next links when adding or moving a lesson.
 
 ## Commits and Pull Requests
 
