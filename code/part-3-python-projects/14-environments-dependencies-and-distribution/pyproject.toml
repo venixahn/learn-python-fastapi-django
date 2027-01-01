@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reading-greeting"
+version = "0.1.0"
+description = "A tiny wheel and console entry point for a packaging lesson"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = ["packaging>=24,<27"]
+
+[project.scripts]
+reading-greeting = "reading_greeting.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
