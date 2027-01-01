@@ -1,0 +1,112 @@
+# 16 — Testing, tooling, and releases
+
+[Roadmap](../ROADMAP.md) · [Previous · 15 — Typing and API boundaries](15-typing-and-api-boundaries.md) · [Next · 17 — Workloads, threads, processes, and the GIL](../part-4-concurrency/17-workloads-threads-processes-and-the-gil.md)
+
+**Goal.** Ship an installable reading-list CLI, verify its transaction across failure paths, and exercise the same release artifacts a user receives.
+
+## Decide what commits and what rolls back
+
+The [reading-list importer](../../code/part-3-python-projects/16-testing-tooling-and-releases/src/reading_list/importer.py) accepts one UTF-8 JSON object per line. Each record must have `isbn`, `title`, and `author` as nonblank strings that can be encoded as UTF-8. Values are preserved as provided, and each ISBN is an opaque, case-sensitive key. Additional fields are allowed and still need valid JSON values. A blank line, malformed JSON, invalid field, or duplicate ISBN fails the import. The [sample JSONL](../../code/part-3-python-projects/16-testing-tooling-and-releases/examples/books.jsonl) contains two valid rows.
+
+The reader yields books one at a time. The application holds one write transaction for the entire import so reading progressively and committing progressively remain separate decisions. Each row is inserted using SQL placeholders. The connection context manager commits when its block exits successfully and rolls back on an exception. A separate `closing` scope closes the connection in either case. On a first run that fails, a database file may have been created, but changes inside the failed transaction are rolled back. On a failed later import, earlier imports remain committed. A single transaction also keeps the write lock for its duration once writing begins, which matters if other writers share the database. [SQLite transaction control](https://docs.python.org/3.14/library/sqlite3.html#transaction-control-via-the-autocommit-attribute)
+
+```mermaid
+flowchart LR
+    A["Open the file and transaction"] --> B["Read and validate one line"]
+    B --> C["Insert the row"]
+    C -->|"More input"| B
+    C -->|"End of input"| D["Commit"]
+    B -->|"Invalid input"| E["Roll back"]
+    C -->|"Duplicate or database error"| E
+    D --> F["Close the connection"]
+    E --> F
+```
+
+The [CLI module](../../code/part-3-python-projects/16-testing-tooling-and-releases/src/reading_list/cli.py) maps expected failures to a log message on stderr and status 1. It reports successful imports on stdout. The functions that parse and persist records stay independently callable in tests.
+
+## Test the boundaries separately
+
+The [pytest suite](../../code/part-3-python-projects/16-testing-tooling-and-releases/tests/test_importer.py) checks the parser's incremental behavior, field validation, commits on success, error reporting, and duplicate rejection. The midpoint-failure test starts with one committed book, inserts a valid new row from a second input, and then encounters invalid JSON. After the command fails, a separate connection queries the database and sees only the previous book. That observes persistence rather than inferring rollback from the exception alone.
+
+Separate temporary databases let every test run independently. For diagnosis, run a focused check such as `python -m pytest -q -k rolls_back` from inside the project. Inspect the reported source line in CLI errors first, then use the test traceback to see whether failure happened during validation or persistence. The [project configuration](../../code/part-3-python-projects/16-testing-tooling-and-releases/pyproject.toml) keeps runtime dependencies empty, adds reproducible top-level tool versions in the `dev` extra, and configures strict mypy over `src`. [Pytest temporary paths](https://docs.pytest.org/en/stable/how-to/tmp_path.html)
+
+## Run the same quality gates locally and in CI
+
+These commands copy the project to a temporary directory so builds and test caches stay outside the checkout. Start from the repository root. The activated environment supplies `python` and the tools. See lesson 14 for alternate environment setup when `ensurepip` is unavailable.
+
+```bash
+importer_project="$PWD/code/part-3-python-projects/16-testing-tooling-and-releases"
+importer_work=$(mktemp -d)
+printf '%s\n' "$importer_work"
+cp -R "$importer_project" "$importer_work/project"
+python3 -m venv "$importer_work/dev-env"
+. "$importer_work/dev-env/bin/activate"
+cd "$importer_work/project"
+python -m pip install '.[dev]'
+python -m pytest -q
+python -m mypy
+python -m ruff check src tests
+```
+
+```text
+..........                                                               [100%]
+10 passed in 0.04s
+Success: no issues found in 3 source files
+All checks passed!
+```
+
+The transcript starts after dependency installation. In a CI job, select Python 3.14 and use the lesson project as the working directory. Run the same install, test, type check, and lint commands as separate steps or with fail-fast shell behavior. Add the build, metadata validation, and isolated wheel smoke test below as release gates. Keep the verified wheel and source distribution as build artifacts so later release steps can use those exact files.
+
+## Build, inspect, and install the release
+
+Continue in the activated development environment and copied project. The build output directory sits outside the source tree so earlier artifacts cannot affect this build.
+
+```bash
+python -m build --outdir "$importer_work/dist"
+(cd "$importer_work/dist" && python -m twine check --strict reading_list_course-0.1.0-py3-none-any.whl reading_list_course-0.1.0.tar.gz)
+```
+
+The final build line and metadata check results:
+
+```text
+Successfully built reading_list_course-0.1.0.tar.gz and reading_list_course-0.1.0-py3-none-any.whl
+Checking reading_list_course-0.1.0-py3-none-any.whl: PASSED
+Checking reading_list_course-0.1.0.tar.gz: PASSED
+```
+
+Check the installed wheel's generated console command in a new environment. Run it from the temporary directory. The input fixture lives in the copied project and the database begins empty.
+
+```bash
+python3 -m venv "$importer_work/consumer"
+"$importer_work/consumer/bin/python" -m pip install "$importer_work/dist/reading_list_course-0.1.0-py3-none-any.whl"
+(
+    cd "$importer_work"
+    consumer/bin/reading-list --version
+    consumer/bin/reading-list project/examples/books.jsonl reading.sqlite3
+    consumer/bin/python -m pip check
+)
+```
+
+```text
+0.1.0
+Imported 2 books.
+No broken requirements found.
+```
+
+Running the same import against that database exits with status 1 and logs the reason.
+
+```bash
+(cd "$importer_work" && consumer/bin/reading-list project/examples/books.jsonl reading.sqlite3)
+```
+
+```text
+ERROR Import failed: line 1: duplicate ISBN
+```
+
+Check the source distribution independently by substituting the tarball in a new consumer environment and using a new database. The verified source install reported `Imported 2 books.` and `No broken requirements found.` A release-quality smoke test confirms that the artifact installs, its metadata is usable, and its command reaches the intended code.
+
+## Recap
+
+- Let the database transaction own the commit or rollback, and use tested boundaries for input validation and reporting.
+- Use tests for behavior, mypy for static contracts, and Ruff for lint checks. Follow those checks with a clean install and a real command invocation.
+- Build and validate both distribution formats. Retain the artifacts that passed the release gates.
