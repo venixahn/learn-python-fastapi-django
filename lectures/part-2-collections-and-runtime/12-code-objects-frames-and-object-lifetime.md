@@ -4,6 +4,22 @@
 
 **Goal.** Separate instructions, function state, and live execution, then use references to explain what keeps an object alive.
 
+
+Why can two calls run the same compiled instructions and produce different results using the same argument? Inspect this simplified version of the factory.
+
+```python
+def make_adjuster(offset):
+    def adjust(value, scale=2):
+        return value * scale + offset
+    return adjust
+
+low = make_adjuster(3)
+high = make_adjuster(10)
+print(low(4), high(4))
+```
+
+The calls print `11 18`. To explain the difference, trace when each piece of state first appears.
+
 ## Source, function, and frame
 
 CPython compiles Python source into code objects containing bytecode and metadata. For example, `compile(source, filename, "exec")` produces code without executing it. Executing a `def` statement creates a function object from code and attaches runtime state such as a globals namespace, evaluated defaults, and any closure cells. Calling the function gives its execution a frame with local bindings, position, and a link to its caller. Recursive or simultaneous calls can have distinct frames running the same code.
@@ -29,6 +45,14 @@ flowchart LR
 `dis.get_instructions` shows CPython's compiled instructions. This experiment displays the two arithmetic operations so that they can be matched to `value * scale + offset`. The instruction names and argument formats are from CPython 3.14.4. Bytecode may differ across versions and implementations. Inspect the source and the function signature first when an explanation only requires portable behavior. [Python dis](https://docs.python.org/3.14/library/dis.html)
 
 The example copies a few local values for printing. Retaining a frame can retain its locals and the calling frame. The example deletes its local `frame` reference in `finally` so the frame does not keep a reference to itself through that name. Python implementations can omit `inspect.currentframe()` support. Debuggers and tracebacks can also hold on to frame references so that local values remain available after an error. [Python frame inspection](https://docs.python.org/3.14/library/inspect.html#the-interpreter-stack)
+
+
+### Worked variations · Change the closure, then the active call
+
+1. The nested source produces one compiled code object in this CPython run. Its metadata says it needs an `offset`. There is no particular offset value in its multiplication and addition instructions.
+2. Each execution of the factory creates a new function with access to that execution's `offset` cell. The probe observes two function identities and one code identity.
+3. Calling either function creates a frame carrying the current `value` and `scale`. The two calls both use 4 and 2. Their different frames read offset 3 and offset 10 from the respective function's environment.
+4. Vary `scale` in `low(4, scale=3)` and the result becomes 15. The explicit argument changes that call's frame while the function still uses the same code and offset cell.
 
 ### Worked experiment · Two closures and their frames
 
@@ -63,6 +87,19 @@ CPython combines reference counting with cycle detection. The experiment disable
 
 Python permits unreachable objects to be collected and leaves collection timing to the implementation. Use `with`, `try`/`finally`, or an explicit close operation to manage external resources whose lifetime must end at a known point. [Python object lifetime model](https://docs.python.org/3.14/reference/datamodel.html#objects-values-and-types)
 
+
+Compare the two shapes before running the capture.
+
+```mermaid
+flowchart LR
+    A["acyclic name"] --> N["acyclic node"]
+    L["alias name"] --> N
+    C["cyclic name"] --> S["cyclic node"]
+    S -->|"link"| S
+```
+
+With cycle detection temporarily disabled, deleting the `acyclic` binding leaves the alias arrow. Deleting the alias drops the last strong reference and the weak reference clears. The self-link still holds the cyclic node after its last name is removed. Explicit collection detects the unreachable cycle and then clears the weak reference.
+
 ### Worked experiment · Acyclic and cyclic references
 
 Run from the repo root. This is the observed result on CPython 3.14.4. [object_lifetime.py](../../code/part-2-collections-and-runtime/12-code-objects-frames-and-object-lifetime/object_lifetime.py)
@@ -83,3 +120,30 @@ cycle after explicit collection: True
 - Code is the compiled recipe, a function carries its environment, and a frame describes an active or suspended execution.
 - Inspect objects to locate a binding or caller. Treat bytecode and frame support as implementation details.
 - Trace strong references to find what keeps an object reachable. Use explicit cleanup for resources that need a predictable lifetime.
+
+## Check your understanding
+
+Why can a closure keep an otherwise unreachable object available through a weak reference?
+
+```python
+import weakref
+
+class Node:
+    pass
+
+def observer(node):
+    return lambda: node
+
+value = Node()
+reference = weakref.ref(value)
+read = observer(value)
+del value
+print(reference() is read())
+```
+
+<details>
+<summary>Answer</summary>
+
+It prints `True`. The cell captured by `read` holds the node, so deleting the global name leaves a strong reference in that cell. The weak reference can still return the object without itself keeping it alive.
+
+</details>
