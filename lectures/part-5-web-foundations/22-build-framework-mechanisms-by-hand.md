@@ -4,6 +4,8 @@
 
 **Goal.** Follow a JSON write through routing, validation, dependency wiring, and a SQLite transaction, then verify that a failed write leaves no partial record.
 
+A `POST /books` arrives with a well-formed body. SQLite inserts the book, then rejects the audit write. Should the client receive 201, and would a second request see the new book? Trace the response boundary as carefully as the write boundary.
+
 The application handles `GET /books` and `POST /books`. It uses the same `books` table and `isbn`, `title`, and `author` fields as the [reading-list importer](../part-3-python-projects/16-testing-tooling-and-releases.md). The identifier is opaque. Each field must be a nonblank string. Validation checks whitespace while preserving accepted text. Additional fields are ignored.
 
 The four response boundaries are visible in [book_app.py](../../code/part-5-web-foundations/22-build-framework-mechanisms-by-hand/book_app.py) and [books.py](../../code/part-5-web-foundations/22-build-framework-mechanisms-by-hand/books.py).
@@ -24,6 +26,19 @@ flowchart LR
 
 `trace_middleware` wraps the dispatcher. It prints the request method and path on entry, wraps the `send` callable, and adds `x-demo-layer: trace` when it sees the response start event. It forwards every event to the server. The same wrapper sees success and error responses, since dispatch translates errors inside it.
 
+The route table and the dependency are plain Python. This excerpt is inside the app factory, so `post_book` closes over the supplied repository.
+
+```python
+async def post_book(scope, receive):
+    book = validate_book(await read_json(scope, receive))
+    await asyncio.to_thread(repository.add, book)
+    return 201, asdict(book)
+
+routes = {"/books": {"GET": get_books, "POST": post_book}}
+```
+
+Dispatch looks up the path before the method. This is how the demo can distinguish a path with no handler at all from a path that exists for other methods. Once a handler is selected, the middleware still surrounds it. The wrapper can add its header at the same response-start boundary whether dispatch is sending a success or mapping an exception.
+
 ## Move from bytes to a domain object
 
 1. Check `Content-Type` for `application/json`. The example accepts media-type parameters, decodes the body as UTF-8, and rejects other media types with 415.
@@ -38,6 +53,20 @@ This example handles bounded HTTP JSON requests. It has no authentication, strea
 Both the book insert and its audit event run on one SQLite connection in one transaction. SQL placeholders bind values separately from SQL text. `ON CONFLICT(isbn) DO NOTHING` makes an existing ISBN distinguishable from other database failures. The handler can send 201 only after the transaction context exits successfully, including its commit.
 
 The connection starts with explicit `autocommit=False`. The inner `with connection` commits on success and rolls back on an exception. The outer `closing(...)` closes the connection in either case. Every repository operation creates and closes its connection in the same worker thread. The handler uses `asyncio.to_thread` so SQLite's synchronous calls do not block the event loop. SQLite still serializes writes, and cancelling the awaiting coroutine does not stop a synchronous operation already running in its thread. [SQLite transaction control](https://docs.python.org/3.14/library/sqlite3.html#transaction-control) · [Running work in threads](https://docs.python.org/3.14/library/asyncio-task.html#running-in-threads)
+
+The repository owns the database connection inside the worker. This excerpt shows the order of operations, with the insert's SQL kept in the linked file.
+
+```python
+with closing(open_database(self.path)) as connection, connection:
+    inserted = connection.execute(insert_book_sql, (book.isbn, book.title, book.author))
+    if inserted.rowcount == 0:
+        raise DuplicateBook(book.isbn)
+    connection.execute(
+        "INSERT INTO book_events (isbn, action) VALUES (?, ?)", (book.isbn, "created")
+    )
+```
+
+Here `insert_book_sql` stands for the explicit parameterized SQL in the source. If the audit statement fails, Python exits the transaction context with an exception. That rolls back any book insert before control returns to dispatch. An outer loop that merely caught the exception and sent 500 without ensuring rollback could leave a misleading result.
 
 ## Verify the boundary and force a rollback
 
@@ -87,6 +116,18 @@ rollback verified: one committed book and one event
 
 The first of the two consecutive `in POST` lines belongs to the simulated disconnect. It has no corresponding response event. The second reaches SQLite and produces a 500.
 
+### Read the transcript by locating the stopping point
+
+| Variation | First boundary to reject it | Observed result |
+| --- | --- | --- |
+| Existing path and unsupported method | Route lookup | 405, includes `Allow` |
+| Malformed JSON | Decoder | 400 |
+| Valid JSON with invalid field | Record validation | 422 |
+| Existing ISBN | Repository sees a uniqueness conflict | 409 |
+| Audit statement fails after the book insert | The transaction unwinds | 500, and the follow-up GET finds only the earlier committed book |
+
+The two checks for the last variation answer different questions. The 500 checks the public response. Querying through a fresh connection checks the outcome of the storage operation.
+
 ## Serve a database over loopback
 
 With the Uvicorn environment from [lesson 21](21-http-from-the-wire-to-a-callable.md), run [serve.py](../../code/part-5-web-foundations/22-build-framework-mechanisms-by-hand/serve.py) from the repository root. The database path can be an existing importer database or a new file in a temporary directory. The entry point creates missing tables. Start the server with a new database for the output below.
@@ -112,8 +153,33 @@ status: 200
 
 Stop the server with Ctrl-C. The temporary database stays available to inspect at the path stored in `$demo_dir`.
 
+## Connect the fetcher, importer, and HTTP service
+
+Use the installed `reading-list` command from [lesson 16](../part-3-python-projects/16-testing-tooling-and-releases.md). The assignment below uses the path from that lesson. Replace it with the path to your installed command if you are in a new shell. Run from the repository root with the [Uvicorn environment](21-http-from-the-wire-to-a-callable.md#watch-the-same-request-through-uvicorn) active.
+
+```sh
+demo_dir=$(mktemp -d)
+importer="$importer_work/consumer/bin/reading-list"
+python code/part-4-concurrency/20-cancellation-backpressure-and-shutdown/fetch_lab.py --output "$demo_dir/fetched.jsonl"
+"$importer" "$demo_dir/fetched.jsonl" "$demo_dir/books.sqlite3"
+python code/part-5-web-foundations/22-build-framework-mechanisms-by-hand/serve.py "$demo_dir/books.sqlite3" --port 8000
+```
+
+From another terminal, `curl -sS http://127.0.0.1:8000/books` reads the imported records. Stop the server with Ctrl-C. The [fetcher](../part-4-concurrency/20-cancellation-backpressure-and-shutdown.md) produces a file, the CLI converts it into committed rows, and the app reads those rows through the same repository it uses for request-time writes. In [lesson 23](../part-6-fastapi/23-route-registration-and-dispatch.md), route registration and request binding move into FastAPI. Keep this explicit route table in view when comparing what the framework does.
+
 ## Recap
 
 - Routing chooses the handler. Middleware can observe or wrap both sides of dispatch. Explicit dependency wiring connects the handler to storage.
 - Separate malformed JSON, invalid domain data, a known conflict, and a database failure at the response boundary.
 - Verify transaction behavior by forcing a failure after the first write, then reading the committed state from a fresh connection.
+
+## Check your understanding
+
+Assume you change `post_book` to start a background task for `repository.add` and immediately return 201. Can a client trust the 201 to mean that the audit entry committed? What can the original version promise?
+
+<details>
+<summary>Answer</summary>
+
+No. A response can go out while the background operation is still running, and any later failure cannot revise that status. The original handler awaits the repository call. The worker exits the transaction context and commits before the handler returns its 201 response.
+
+</details>
