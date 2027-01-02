@@ -6,6 +6,18 @@
 
 ## Evaluate only what the expression asks for
 
+How many times does Python call `observed` in this excerpt? Predict which expressions produce a value without entering the function.
+
+```python
+def observed(label, value):
+    print("evaluated:", label)
+    return value
+
+empty = []
+print(empty and observed("right of and", 0))
+print(0 < observed("middle", 3) < 5)
+```
+
 Start with `empty and observed("right of and", 0)`. An empty list is false in a Boolean context, so `and` returns that list. The function call never runs. `or` returns the first truthy operand or the last operand if none are truthy. `not` always produces a Boolean. A conditional expression `yes if test else no` evaluates the test first and only evaluates the selected branch.
 
 A comparison chain like `0 < middle() < 5` evaluates its middle expression once. The second comparison runs only if the first succeeds. The sequence in the captured output contains a single message from the middle expression.
@@ -21,6 +33,13 @@ A comparison chain like `0 < middle() < 5` evaluates its middle expression once.
 | Assignment expression | `(size := len(book))` binds a name and produces its value. Inside this list comprehension, `book` is local to the comprehension and `size` binds in the containing function. |
 
 Comma-separated and starred subscripts pass a tuple as the key. The `ShowKey` example echoes that key, including a `slice` object when a colon appears in one of its positions. The script also tries `@` with two lists. The interpreter accepts it as matrix multiplication syntax, then raises `TypeError` because lists do not implement the operation. Raising at evaluation time tells you that the syntax parsed successfully. [Expressions and precedence](https://docs.python.org/3.14/reference/expressions.html)
+
+
+### Worked variations · Reuse a value or skip it
+
+For the chain, Python evaluates the middle expression once and reuses the resulting `3` for the two comparisons. Move the call to the rightmost position in `4 < 3 < observed("last", 5)` and the failed first comparison skips the call entirely.
+
+The bitwise row in the trace also includes `0b1100 >> 2`. Shifting the binary `1100` right by two positions gives `11`, or decimal `3`. A shift is an operation on the integer, regardless of the base used to write it. Compare that with `0b0011 << 2`, which produces decimal `12`.
 
 Run the [expression experiment](../../code/part-1-syntax-and-semantics/02-expressions-and-control-flow/expressions.py).
 
@@ -52,6 +71,22 @@ An `if` statement selects the first true branch among `if` and any `elif` clause
 
 A loop's `else` runs on exhaustion of the `for` iterable or when the `while` condition goes false. A `break` skips the `else`. A `continue` skips the rest of one iteration. In the experiment, a hit prints a result and a miss reaches the loop's `else`.
 
+
+Here is the control-flow portion of the search.
+
+```python
+for item in items:
+    if not item:
+        continue
+    if item == "Dune":
+        print("found:", item)
+        break
+else:
+    print("search exhausted")
+```
+
+With `["", "Emma", "Dune"]`, the empty string advances to the next iteration and the match breaks the loop. Remove the target and the loop completes normally, so its `else` prints. Even an empty input reaches that suite.
+
 ## Match data by shape
 
 `match` evaluates the subject and considers cases in order. A structural pattern can check the subject and extract names from it. A guard runs after the pattern matches, with these names already bound. A false guard passes control to the next candidate.
@@ -65,6 +100,11 @@ A loop's `else` runs on exhaustion of the `for` iterable or when the `while` con
 | `(True \| None)` and `_` | Match either singleton in the grouped OR pattern, or match anything without binding a name with the wildcard. |
 
 Pattern matching was added in Python 3.10. Use separate cases when alternatives need different captures. Alternatives in a single OR pattern must bind the same names. [Compound statements](https://docs.python.org/3.14/reference/compound_stmts.html#the-match-statement)
+
+
+### Worked variation · A successful pattern and a failed guard
+
+In `case {"title": str(title), **metadata} if title:`, the record `{"title": ""}` has the right shape and type. It binds `title` to an empty string and then fails the truth test. This function proceeds to its later cases and ultimately returns `"other"`. The populated record in the trace passes both stages.
 
 Run the [control-flow experiment](../../code/part-1-syntax-and-semantics/02-expressions-and-control-flow/control_flow.py).
 
@@ -93,3 +133,23 @@ other
 - Evaluate the branch that will actually run. Look for short-circuits, skipped branches, and references that are evaluated only once.
 - A comprehension builds a container in scope, while a generator expression leaves work for iteration.
 - Read a loop's `else` as normal completion and a match case as a structural test followed by an optional guard.
+
+## Check your understanding
+
+Which print runs, and what integer becomes the loop's subject?
+
+```python
+bits = 0b1000 >> 2
+for value in (bits,):
+    if value == 1 and print("right side"):
+        break
+else:
+    print("finished", value)
+```
+
+<details>
+<summary>Answer</summary>
+
+The shift gives `2`. The equality is false, so `and` skips the print on its right. The only iteration finishes without a break and the loop prints `finished 2`.
+
+</details>
