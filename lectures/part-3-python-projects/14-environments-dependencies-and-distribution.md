@@ -4,6 +4,8 @@
 
 **Goal.** Build a source distribution and a wheel, install the wheel into a fresh environment, and trace what its generated command loads.
 
+You built a wheel on one machine and its command works in the build environment. Could the wheel still fail for a new user? Treat the build environment and the consumer environment as separate experiments. Each contains a different set of things that can accidentally make the command work.
+
 ## An environment selects an interpreter and installed packages
 
 Create a virtual environment with the Python version you intend to run. In a normal virtual environment, `sys.prefix` identifies the environment and `sys.base_prefix` identifies the base Python. Activation selects interpreter and command paths for the current shell by changing `PATH`. Running the environment's interpreter by its path also works. Use `python -m pip` to tie pip to that interpreter. [Python virtual environments](https://docs.python.org/3.14/library/venv.html)
@@ -17,6 +19,29 @@ The fixture's [pyproject.toml](../../code/part-3-python-projects/14-environments
 | `[project.scripts]` | A compatible installer reads the entry-point metadata and creates a command that calls the specified function. |
 
 Here the distribution name is `reading-greeting`, the import package is `reading_greeting`, and the command is `reading-greeting`. These names come from distinct configuration and source locations. The [CLI module](../../code/part-3-python-projects/14-environments-dependencies-and-distribution/src/reading_greeting/cli.py) uses `importlib.metadata` to inspect the installed distribution.
+
+## Read the three names in the project file
+
+Look at the dependency and entry-point declarations in the fixture.
+
+```toml
+[project]
+name = "reading-greeting"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["packaging>=24,<27"]
+
+[project.scripts]
+reading-greeting = "reading_greeting.cli:main"
+```
+
+The left side of the script entry selects the shell command. Its value names an importable module and the callable to invoke. Inside the command, metadata lookup uses the distribution name. This is how the example can report `reading-greeting` from installed metadata while the Python package it imported is named `reading_greeting`.
+
+| Operation | Data it reads | What it produces |
+| --- | --- | --- |
+| Build | Source and backend configuration | Archives for installation |
+| Install | Artifact metadata and dependency requirements | Installed package files and a generated command |
+| Run | Generated command and installed modules | Calls the Python entry point |
 
 ## Build artifacts and see what actually gets resolved
 
@@ -61,6 +86,12 @@ resolved packaging: 26.4
 No broken requirements found.
 ```
 
+### Read the two observations separately
+
+The final build line checks that both artifact formats exist. It says nothing about which version of a runtime dependency the consumer will import. The clean installation supplies that second observation. The command reports the published constraint and the actual version separately. `26.4` in this capture is one version satisfying `>=24,<27`. The reported selected version may vary.
+
+The clean environment also shows why the command name matters. Running the module from the source tree can pass even when the wheel omitted the package or the installer never generated the command.
+
 This exercise needs access to the named distributions. The sample run used a predownloaded directory of wheels. On a Python installation without `ensurepip`, one equivalent setup is to create the environment with `--without-pip` and use an already available pip to target it with `python3 -m pip --python /path/to/env install pip`. For a local wheel directory, add `--no-index --find-links /path/to/wheels` to installation commands. For the isolated build, set `PIP_NO_INDEX=1` and `PIP_FIND_LINKS=/path/to/wheels` in the environment so the subprocess sees the same wheel directory. [Pip environment targeting](https://pip.pypa.io/en/stable/topics/python-option/)
 
 ## Recap
@@ -68,3 +99,14 @@ This exercise needs access to the named distributions. The sample run used a pre
 - The selected interpreter, installed distribution metadata, and import names answer different questions.
 - Build artifacts are the inputs to an installation. Test a wheel in a clean environment so undeclared dependencies and missing files in the artifact can surface.
 - A declared dependency range describes acceptable versions. The installed environment contains concrete resolved versions.
+
+## Check your understanding
+
+A new release removes the `[project.scripts]` entry but still packages the same Python files. In a fresh consumer environment, could importing `reading_greeting.cli` succeed while running `reading-greeting` fails?
+
+<details>
+<summary>Answer</summary>
+
+Yes. The import uses the files installed from the wheel. The command wrapper comes from the separate script entry point. Without that entry, the installer has no instruction to create the wrapper.
+
+</details>
