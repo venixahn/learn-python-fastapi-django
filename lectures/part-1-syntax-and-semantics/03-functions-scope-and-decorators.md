@@ -6,7 +6,20 @@
 
 ## A definition runs before its function body
 
-Executing a `def` creates a function and binds the name to it. Python evaluates default argument expressions during definition, so repeating a call can reuse the same mutable default. In the experiment, `tag_with_shared_default` appends to the default list and returns a copy for each call. The first result stays a one-item list and the second result reveals the shared default's updated state.
+Why does the second result contain a tag from the first call? Find the moment the list is created.
+
+```python
+def tag_with_shared_default(tag, tags=[]):
+    tags.append(tag)
+    return list(tags)
+
+first = tag_with_shared_default("fiction")
+second = tag_with_shared_default("history")
+```
+
+During definition Python creates the empty list and stores it as a default. On each call that omits `tags`, parameter binding assigns that same list to the local name. The body mutates it and makes a separate shallow copy for the caller. Thus `first` keeps one item while `second` has two.
+
+Executing a `def` creates a function object and binds its name. Each later call supplies bindings for that invocation's parameters.
 
 When a function needs independent state per call, choose an immutable sentinel default such as `None` and create the list inside the body. That moves allocation to the call phase. A function's explicit `return expression` supplies the result. Bare `return` and falling off the end return `None`.
 
@@ -37,6 +50,20 @@ def register(isbn, /, title="Untitled", *tags, owner, **fields):
 When the definition runs, Python calls the decorator with the new function and binds `register` to the decorator's result. The wrapper later increments the count whenever a caller invokes it. With multiple decorators, the decorator closest to the `def` is applied first. `functools.wraps` preserves metadata and exposes `__wrapped__`. That lets `inspect.signature` show the original signature here even though the wrapper accepts `*args` and `**kwargs`.
 
 In the default annotation mode in Python 3.14, function annotations are evaluated on demand. The annotation in `deferred` can name `CatalogEntry` before its class definition runs. Reading `deferred.__annotations__` after that definition resolves the name. The function's body still accepts any value passed by its callers. [Execution model](https://docs.python.org/3.14/reference/executionmodel.html) · [Deferred annotation evaluation in Python 3.14](https://docs.python.org/3.14/whatsnew/3.14.html#pep-649-pep-749-deferred-evaluation-of-annotations)
+
+
+### Worked variations · Follow a call, then compare the closures
+
+For `register("978-000", "Dune", "fiction", owner="Ada", year=1965)`, the wrapper receives the call first. It forwards the original arguments and the underlying function binds the first two positional values to `isbn` and `title`. The surplus string enters `tags`, `owner` binds directly, and `year` enters `fields`. The output's tuple records the result for each parameter kind.
+
+Compare these two ways to build functions from the same loop values.
+
+```python
+late = [lambda: number for number in range(3)]
+captured = [lambda number=number: number for number in range(3)]
+```
+
+The first form reads a shared cell when called. Its final value is `2`. The second reads the iteration's current value while evaluating each default. Predict the two result lists, then compare them with the `closures` line below.
 
 Run the [function object experiment](../../code/part-1-syntax-and-semantics/03-functions-scope-and-decorators/function_objects.py).
 
@@ -92,3 +119,24 @@ generator function: ['opening', 'middle', 'closing']
 - Separate definition time, call time, and first iteration when reasoning about functions.
 - Closures retain access to bindings. Defaults evaluate during definition.
 - Decorators transform the object bound to the defined name. Annotations provide information for tools and runtime consumers that choose to consult them.
+
+## Check your understanding
+
+Which value is saved as the default, and which comes from the closure?
+
+```python
+def build(base):
+    def add(amount=base):
+        return base + amount
+    base += 1
+    return add
+
+print(build(4)(), build(8)(1))
+```
+
+<details>
+<summary>Answer</summary>
+
+It prints `9 10`. In the first call, the default captures `4` at definition, and the closure later reads `5` from that call's cell. The second call has its own cell, with final value `9`, and the explicit `1` supplies the argument.
+
+</details>
