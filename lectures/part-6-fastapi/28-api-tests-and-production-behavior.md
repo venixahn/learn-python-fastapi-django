@@ -1,6 +1,6 @@
 # 28 — API tests and production behavior
 
-[Roadmap](../ROADMAP.md) · [Previous · 27 — Sync, async, streaming, and WebSockets](27-sync-async-streaming-and-websockets.md)
+[Roadmap](../ROADMAP.md) · [Previous · 27 — Sync, async, streaming, and WebSockets](27-sync-async-streaming-and-websockets.md) · [Next · 29 — Startup and the request lifecycle](../part-7-django/29-startup-and-the-request-lifecycle.md)
 
 **Goal.** Verify the reading-list API against a real temporary database, then identify where concurrent requests are waiting.
 

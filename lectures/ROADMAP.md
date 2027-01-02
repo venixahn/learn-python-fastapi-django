@@ -4,7 +4,7 @@ This 40-lesson course assumes you can already read and write everyday Python. It
 
 The format follows the Java/Spring Boot companion project. Numbered notes go in `lectures/part-N-topic/`, with matching runnable examples in `code/part-N-topic/NN-topic/`. Each lesson poses a question, runs an example, and explains the observed output. Framework lessons use a small implementation or a trace through the installed library source. Record the interpreter and dependency versions when behavior depends on them.
 
-Lessons 01–28 are available. They use Python 3.14, with output captured on CPython 3.14.4. The syntax survey follows the [Python 3.14 language reference](https://docs.python.org/3.14/reference/) and its [grammar](https://docs.python.org/3.14/reference/grammar.html).
+All 40 lessons are available. They use Python 3.14, with output captured on CPython 3.14.4. The syntax survey follows the [Python 3.14 language reference](https://docs.python.org/3.14/reference/) and its [grammar](https://docs.python.org/3.14/reference/grammar.html).
 
 ## Part 1 — Syntax review and precise semantics
 
@@ -101,24 +101,34 @@ Pass the SQLite path created by [lesson 16's importer](part-3-python-projects/16
 
 ## Part 7 — Django in depth
 
-29. **Startup and the request lifecycle.** Trace settings, app discovery, the app registry, middleware, URL resolution, views, and responses under WSGI and ASGI.
-30. **Models, metaclasses, and migrations.** Follow a field from a class declaration through `ModelBase` and model metadata. Inspect migration operations and generated SQL. Practice a schema and data change against populated tables.
-31. **QuerySets, SQL, and performance.** Find where a lazy query evaluates, capture an N+1, and fix it. Compare eager-loading strategies, indexes, and query plans.
-32. **Transactions and concurrent writes.** Use database constraints and `transaction.atomic`. Reproduce a conflicting update and verify how the chosen transaction strategy handles it.
-33. **Templates, forms, sessions, and permissions.** Trace a browser submission through CSRF handling, validation, authorization, persistence, and redirect. Follow how the admin uses model metadata.
-34. **Testing, caching, and the sync/async boundary.** Test views, permissions, query counts, and transaction behavior. Measure a cache's effect and trace sync adapters around middleware, views, or database access.
+Activate the [Part 6 virtual environment](#part-6--fastapi-in-depth) from the repository root, then add the pinned [Django dependency](../code/part-7-django/requirements.txt). Parts 7 and 8 use that environment. The Django examples use the 5.2 LTS series.
+
+```sh
+python -m pip install -r code/part-7-django/requirements.txt
+```
+
+29. **[Startup and the request lifecycle](part-7-django/29-startup-and-the-request-lifecycle.md).** Trace settings, app discovery, the app registry, middleware, URL resolution, views, and responses under WSGI and ASGI.
+30. **[Models, metaclasses, and migrations](part-7-django/30-models-metaclasses-and-migrations.md).** Follow a field from a class declaration through `ModelBase` and model metadata. Inspect migration operations and generated SQL. Practice a schema and data change against populated tables.
+31. **[QuerySets, SQL, and performance](part-7-django/31-querysets-sql-and-performance.md).** Find where a lazy query evaluates, capture an N+1, and fix it. Compare eager-loading strategies, indexes, and query plans.
+32. **[Transactions and concurrent writes](part-7-django/32-transactions-and-concurrent-writes.md).** Use database constraints and `transaction.atomic`. Reproduce a conflicting update and verify how the chosen transaction strategy handles it.
+33. **[Templates, forms, sessions, and permissions](part-7-django/33-templates-forms-sessions-and-permissions.md).** Trace a browser submission through CSRF handling, validation, authorization, persistence, and redirect. Follow how the admin uses model metadata.
+34. **[Testing, caching, and the sync/async boundary](part-7-django/34-testing-caching-and-the-sync-async-boundary.md).** Test views, permissions, query counts, and transaction behavior. Measure a cache's effect and trace sync adapters around middleware, views, or database access.
 
 **Build** · Create a reading-list web UI using the same business rules as the API. Verify permissions, query counts, and migration behavior with representative data.
+
+Seed the Django app with the same JSON Lines file used by the Python importer. The browser app stores its own sessions and ownership records, so use a separate database for each application when comparing them.
 
 [Django middleware](https://docs.djangoproject.com/en/5.2/topics/http/middleware/) · [Django queries](https://docs.djangoproject.com/en/5.2/topics/db/queries/) · [Django async support](https://docs.djangoproject.com/en/stable/topics/async/)
 
 ## Part 8 — Diagnose and operate both applications
 
-35. **Production processes and configuration.** Run both applications with production-style settings. Inspect worker processes, startup and shutdown behavior, health checks, and database connection limits.
-36. **Logs, metrics, and request traces.** Follow one slow request across application code, middleware, and SQL. Use timings and query counts to distinguish likely causes.
-37. **Load, timeouts, and recovery.** Generate concurrent traffic, introduce slow SQL or a stalled downstream service, and observe timeouts, cancellation, and shutdown during active requests.
-38. **Profile and fix a Python bottleneck.** Reproduce a CPU or memory problem, collect a profile, make a change, and measure its effect against the same workload.
-39. **Deploy and verify.** Deploy both services with their database and configuration, apply a migration, and exercise the same HTTP checks against the deployed instances.
-40. **Final comparison.** Trace the same write in FastAPI and Django from registration or startup through validation, authorization, transaction, and response. Diagnose a fresh failure in each and prove the fix.
+Use the same environment as Parts 6 and 7. Run the server exercises on loopback against disposable databases. The deployment exercise uses real server processes and applies migrations locally.
+
+35. **[Production processes and configuration](part-8-operations/35-production-processes-and-configuration.md).** Run both applications with production-style settings. Inspect worker processes, startup and shutdown behavior, health checks, and database connection limits.
+36. **[Logs, metrics, and request traces](part-8-operations/36-logs-metrics-and-request-traces.md).** Follow one slow request across application code, middleware, and SQL. Use timings and query counts to distinguish likely causes.
+37. **[Load, timeouts, and recovery](part-8-operations/37-load-timeouts-and-recovery.md).** Generate concurrent traffic, introduce slow SQL or a stalled downstream service, and observe timeouts, cancellation, and shutdown during active requests.
+38. **[Profile and fix a Python bottleneck](part-8-operations/38-profile-and-fix-a-python-bottleneck.md).** Reproduce a CPU or memory problem, collect a profile, make a change, and measure its effect against the same workload.
+39. **[Deploy and verify](part-8-operations/39-deploy-and-verify.md).** Deploy both services with their database and configuration, apply a migration, and exercise the same HTTP checks against the deployed instances.
+40. **[Final comparison](part-8-operations/40-final-comparison.md).** Trace the same write in FastAPI and Django from registration or startup through validation, authorization, transaction, and response. Diagnose a fresh failure in each and prove the fix.
 
 **Checkpoint** · Take an unfamiliar failure, form a prediction, find the relevant source, and verify a fix with a repeatable experiment.

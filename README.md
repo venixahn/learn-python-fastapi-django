@@ -29,14 +29,14 @@ The [40-lesson roadmap](lectures/ROADMAP.md) assumes you already know basic Pyth
 | 4. [Concurrency](lectures/ROADMAP.md#part-4--concurrency-and-the-event-loop) | Threads, processes, coroutines, the event loop, and cancellation |
 | 5. [Web foundations](lectures/ROADMAP.md#part-5--the-boundary-between-the-web-server-and-your-code) | HTTP, WSGI, ASGI, and a small app built by hand |
 | 6. [FastAPI](lectures/ROADMAP.md#part-6--fastapi-in-depth) | Routing, validation, dependencies, authorization, streaming, and load tests |
-| 7. Django | App setup, models, migrations, SQL, forms, and the sync/async boundary |
-| 8. Deployment and diagnosis | Logs, profiling, load testing, and debugging both frameworks |
+| 7. [Django](lectures/ROADMAP.md#part-7--django-in-depth) | App setup, models, migrations, SQL, forms, and the sync/async boundary |
+| 8. [Deployment and diagnosis](lectures/ROADMAP.md#part-8--diagnose-and-operate-both-applications) | Logs, profiling, load testing, and debugging both frameworks |
 
 A reading-list importer, API, and web UI connect the lessons. Notes and runnable examples follow the layout of the [Java/Spring Boot companion project](https://github.com/venixahn/learn-java-springboot).
 
 ## 🚀 Getting Started
 
-The examples use Python 3.14 and the recorded output comes from CPython 3.14.4. Run commands from the repo root. Parts 1, 2, and 4 use the standard library. The packaging and web lessons list their setup, including a [shared virtual environment for FastAPI](lectures/ROADMAP.md#part-6--fastapi-in-depth).
+The examples use Python 3.14 and the recorded output comes from CPython 3.14.4. Run commands from the repo root. Parts 1, 2, and 4 use the standard library. Follow the lesson setup for [FastAPI](lectures/ROADMAP.md#part-6--fastapi-in-depth) and [Django](lectures/ROADMAP.md#part-7--django-in-depth). The final deployment exercises use both in a local environment.
 
 ```bash
 git clone https://github.com/venixahn/learn-python-fastapi-django.git
