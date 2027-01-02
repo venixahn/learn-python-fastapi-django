@@ -4,15 +4,59 @@
 
 **Goal.** Explain what a `class` statement creates, what `type` does in its two call forms, and why a class's base and its metaclass describe different relationships.
 
-## Class objects also have a type
+## When does the class body run?
 
-The built-in name `type` names a class object. It can be called, and the result depends on the arguments. `type(value)` returns the actual class of the value. `type(name, bases, namespace)` creates a class from a name, a tuple of bases, and a namespace dictionary.
+Where does each print happen if you create two books? Focus on the difference between executing the `class` statement and calling the class it produces.
 
-In `reading = Reading()`, `reading` is an instance of `Reading`. The object `Reading` is itself an instance of a metaclass. For an ordinary class without a custom metaclass, that metaclass is `type`. At the end of this chain `type(type) is type`. A single object can serve as its own type, so looking for successive types reaches a fixed point.
+```python
+class Book:
+    print("Inside the class body")
+    category = "fiction"
+
+    def __init__(self, title):
+        print("Inside __init__:", title)
+        self.title = title
+
+first = Book("Emma")
+second = Book("Dune")
+```
+
+1. Python chooses a metaclass. With these bases and no custom metaclass, it uses `type`.
+2. Python runs the indented suite in a fresh namespace. The print runs immediately. The assignment stores `category`, and `def` stores a function under `__init__`. At this moment there is no book instance to initialize.
+3. The metaclass receives the name, bases, and completed namespace. It creates the class object, and the statement binds that object to `Book`. If there are class decorators, they apply before the final binding.
+4. Calling `Book("Emma")` runs the normal class-call machinery. It creates an instance with `__new__`, then calls `__init__` if the returned object is an instance of the class. The assignment to `self.title` now writes state on the instance. Calling `Book("Dune")` repeats instance creation using the same class object.
 
 ```mermaid
 flowchart LR
-    R["reading"] -->|"instance of"| C["Reading"]
+    S["class Book suite"] -->|"once per execution of the statement"| C["Book class object"]
+    C -->|"Book('Emma')"| E["book instance: Emma"]
+    C -->|"Book('Dune')"| D["book instance: Dune"]
+```
+
+Run [class_phases.py](../../code/part-2-collections-and-runtime/08-type-and-classes/class_phases.py). The two titles are separate instance state, while they both look up the shared `category` on `Book`.
+
+```bash
+python3 code/part-2-collections-and-runtime/08-type-and-classes/class_phases.py
+```
+
+```text
+Before the class statement
+Inside the class body
+After the class statement
+Inside __init__: Emma
+Inside __init__: Dune
+Same class: True
+Same instance: False
+Instance state: {'title': 'Emma'} {'title': 'Dune'}
+```
+
+## Follow the two links out of a class
+
+The question `type(first)` follows an instance-to-class link and returns `Book`. Follow the same link from `Book` and you reach its metaclass, `type`. Follow it once more and you stay there, because `type(type) is type`. The name `type` therefore gives you a callable class object. Calling it with one argument asks for the actual class of that argument.
+
+```mermaid
+flowchart LR
+    E["first, the Emma instance"] -->|"instance of"| C["Book"]
     C -->|"instance of"| T["type"]
     T -->|"instance of"| T
     C -->|"inherits from"| O["object"]
@@ -20,21 +64,36 @@ flowchart LR
     O -->|"instance of"| T
 ```
 
-Read the two kinds of arrows separately. `Reading.__bases__` identifies the direct parents that provide inherited behavior to readings. `type(Reading)` identifies the class of the class object. For the usual `class Reading: ...`, those answers are `(object,)` and `type` respectively. [The built-in type](https://docs.python.org/3.14/library/functions.html#type) · [The Python data model](https://docs.python.org/3.14/reference/datamodel.html#customizing-class-creation)
+The inheritance link answers a different question. Read `Book.__bases__` to learn which classes supply inherited behavior to book instances. Its value is `(object,)`. Read `type(Book)` to learn what kind of object the class itself is. Its value is `type`. A custom metaclass can change the second answer while leaving the first answer alone. [The built-in type](https://docs.python.org/3.14/library/functions.html#type) · [The Python data model](https://docs.python.org/3.14/reference/datamodel.html#customizing-class-creation)
 
-In Java, a class declaration defines a JVM type, and a class literal such as `Book.class` gives you a `Class<Book>` reflection object. In Python, the `class Book:` statement executes at runtime and binds the resulting class object directly to `Book`. The same object can be inspected, passed to another function, or called to create a book instance. A Python annotation such as `book: Book` is a separate construct.
+In Java, `Book.class` gives you a reflection object for the declared JVM type. In Python, executing `class Book:` binds the class object directly to the name `Book`. You pass it as a value, inspect it, and call that same object to make an instance. An annotation such as `book: Book` is a separate expression of the expected type.
 
-## What happens when the class body runs
+## Build another class from a namespace
 
-For the ordinary cases in this lesson, Python selects a metaclass from the resolved bases and any explicit `metaclass=` argument. The metaclass prepares a namespace, and Python executes the class suite using that namespace. An assignment in the suite adds an entry, a `def` statement creates a function and adds its name, and a `print` runs immediately. The metaclass creates the class using the resulting namespace. When the statement finishes, the class name binds to the result. A class decorator can replace the object that ends up bound to that name.
+The second call form of `type` accepts the ingredients for a class. Here is the essential part of the next experiment.
 
-Running the same class statement twice creates two separate class objects in the example. A class attribute becomes visible to ordinary instances through attribute lookup. The script gives one instance its own `category`, then changes the class attribute. The second instance sees the class change, while the first resolves its own entry. Lesson 09 explains how methods and descriptors extend this lookup.
+```python
+def describe(self):
+    return self.category
 
-For a simple class, passing the attributes directly to three-argument `type` gives the same behavior in the example. The call starts with a prepared dictionary, so it skips the execution of a class suite and its namespace preparation step. A function created elsewhere can be supplied as an attribute. Class statements also handle details such as metaclass namespace preparation, decorators, and the compiler's handling of the `__class__` closure that can support zero-argument `super()` inside a method. An arbitrary class statement needs those semantics preserved when translated.
+DynamicReading = type(
+    "DynamicReading",
+    (),
+    {"category": "memoir", "describe": describe},
+)
+```
 
-## Inspect class identity and inheritance
+The arguments give it a name, a tuple of bases, and a namespace containing class attributes. An empty bases tuple results in `object` as the base. The function object already exists when `type` receives it. The new class then exposes it as a method, so `DynamicReading().describe()` returns `"memoir"`.
 
-[class_objects.py](../../code/part-2-collections-and-runtime/08-type-and-classes/class_objects.py) runs a class statement inside a factory, compares it with a dynamic class, and tests an instance of a subclass. Run from the repository root.
+That is the same result as an ordinary `Reading` using the same attributes, but each class has its own identity. Translating an arbitrary class statement takes more work. Class syntax handles namespace preparation, suite execution, decorating, and support for the `__class__` closure used by zero-argument `super()`.
+
+## Worked variations · Change an instance, a base, or a binding
+
+[class_objects.py](../../code/part-2-collections-and-runtime/08-type-and-classes/class_objects.py) builds a class inside a function so you can execute the same statement twice. Before running it, make three predictions.
+
+- If one instance gets `category = "poetry"` and the class later gets `category = "memoir"`, the first instance finds its own value. An instance without a `category` entry finds the latest class attribute. Compare the two results.
+- A subclass supplies a different exact type. Compare `type(annotated) is Reading`, which asks about identity, with `isinstance(annotated, Reading)`, which accepts an instance of a subclass. `issubclass(AnnotatedReading, Reading)` asks about the relationship between the two classes without creating an instance.
+- Calling the factory again executes a fresh class statement. The new class has the same name and behavior, but earlier instances keep the class they were created from.
 
 ```bash
 python3 code/part-2-collections-and-runtime/08-type-and-classes/class_objects.py
@@ -64,9 +123,15 @@ Repeated factory builds a new class: True
 
 `type(value) is Reading` asks for exact class identity. `isinstance(value, Reading)` normally accepts subclasses and can also recognize additional relationships, such as virtual subclasses of abstract base classes. `issubclass` asks about classes. Checking exact identity makes sense when an operation depends on one specific concrete class. Use `isinstance` when the operation accepts that class's subclasses.
 
-## Observe a custom metaclass
+## Observe which hook runs in each phase
 
-[metaclass_probe.py](../../code/part-2-collections-and-runtime/08-type-and-classes/metaclass_probe.py) logs class creation and the later call of the class as separate events. The trace keeps the usual behavior by delegating through `super()`.
+[metaclass_probe.py](../../code/part-2-collections-and-runtime/08-type-and-classes/metaclass_probe.py) adds logging to both phases of the first experiment. Watch for three points in the trace.
+
+1. Before the class suite, `CatalogueMeta.__prepare__` supplies its namespace.
+2. When the suite finishes, `CatalogueMeta.__new__` receives that namespace. It can read the `category` the suite just assigned and delegates construction to the standard metaclass.
+3. When the resulting class is called, its metaclass handles the call through `CatalogueMeta.__call__`. The delegated normal instance construction then reaches `CatalogueEntry.__init__`.
+
+The prints are deliberately on different objects. The metaclass sees the future class's name or the created class. The initializer sees the new instance.
 
 ```bash
 python3 code/part-2-collections-and-runtime/08-type-and-classes/metaclass_probe.py
@@ -84,10 +149,36 @@ Initialize instance: Python Reference
 Instance class: CatalogueEntry
 ```
 
-`CatalogueMeta.__prepare__` runs before the body, and `CatalogueMeta.__new__` receives its namespace after execution. Because `CatalogueEntry` is an instance of `CatalogueMeta`, calling `CatalogueEntry(...)` runs the metaclass's `__call__`. The standard behavior delegated to here creates an instance with `__new__` and initializes it with `__init__` when the result is an instance of the class. Lesson 10 covers cases where a simpler class hook can handle customization.
+The trace shows two separate delegation points. Class creation passes through `CatalogueMeta.__new__`. Instance creation passes through `CatalogueMeta.__call__`. [Lesson 10](10-protocols-and-object-design.md) covers cases where a simpler class hook can handle customization.
 
 ## Recap
 
 - A class statement executes a body and binds the class object produced from its namespace.
 - A base class provides inherited behavior. A metaclass determines the type of the class object and participates in how that class is created.
 - `type(value)` asks for the exact class. Three-argument `type` builds a class, and `isinstance` is the usual question when subclasses are acceptable.
+
+
+## Check your understanding
+
+Suppose a module has an existing `Book` class and runs these statements. Will the last two prints give the same answer?
+
+```python
+class Book:
+    pass
+
+first = Book()
+old_class = Book
+
+class Book(old_class):
+    pass
+
+print(type(first) is Book)
+print(isinstance(Book(), old_class))
+```
+
+<details>
+<summary>Answer</summary>
+
+The first prints `False`. Executing the second class statement rebinds the name `Book` to a fresh class, and `first` retains the original one. The second prints `True`. The new class inherits from `old_class`, so its new instance qualifies as an instance of that base.
+
+</details>
