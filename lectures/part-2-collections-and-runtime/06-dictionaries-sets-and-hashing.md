@@ -6,6 +6,21 @@
 
 ## Index by a key
 
+
+Can two distinct objects look up one dictionary entry? Start with two short paths into the same table.
+
+```python
+first = "9780140449136"
+same_value = "978014" + "0449136"
+index = {first: "The Odyssey"}
+
+print(index[same_value])
+index[same_value] = "Revised entry"
+print(len(index))
+```
+
+The lookup finds the original ISBN, and the later assignment updates its value while the dictionary still has length one. The lookup is determined by the key contract. Whether Python happens to reuse a string object is irrelevant here.
+
 A dictionary associates a key with a value. To index books by ISBN, the ISBN is the key and the book is the value. Once the index exists, looking up a key usually avoids scanning through every book. A dictionary's iteration order follows key insertion order. Replacing a value keeps the key at its current position. Deleting the key and inserting it again moves it to the end. Matching keys determine dictionary equality independently of order, together with equality of their values.
 
 Use `index[key]` when a missing key is an error and should raise `KeyError`. Use `index.get(key, fallback)` when absence has a defined result. A stored value can equal the fallback, so use `key in index` when presence itself is the question. The value does not have to be hashable. An ISBN can map to a list of editions, for example.
@@ -30,6 +45,27 @@ For a hashable object, its hash stays stable and equal objects must produce equa
 To write a value-based key, derive `__hash__` from the same state used by `__eq__`. When equality returns `NotImplemented` for an unsupported comparison, Python can try the other operand's comparison before falling back to its default equality behavior. If a class overrides `__eq__` and omits `__hash__`, Python normally makes its instances unhashable. Put equality fields in state that stays stable whenever the key could be in a hash table. A mutable object with identity-based equality may still be hashable, but a value-based hash over a mutable list of attributes makes the lookup unreliable when those attributes change.
 
 A tuple works as a key when its elements are hashable. The outer tuple being immutable leaves an inner list mutable and unhashable. The example's frozen dataclass prevents ordinary reassignment of the ISBN field and supplies the initializer. Its hand-written equality and hash show the key rules explicitly. [Python data model for equality and hashing](https://docs.python.org/3.14/reference/datamodel.html#object.__hash__)
+
+
+## Worked variations · Keep a collision and reject an invalid key
+
+The key in the experiment defines the following hash and equality rules.
+
+```python
+def __eq__(self, other):
+    if type(self) is not type(other):
+        return NotImplemented
+    return self.isbn == other.isbn
+
+def __hash__(self):
+    return hash(self.isbn)
+```
+
+1. A fresh `EditionKey` with the same ISBN produces a matching hash and compares equal. It retrieves the first key's title.
+2. `CollisionKey` always hashes to zero. Keys with different ISBNs can now share the hash while equality still distinguishes them. Expect two entries in `collided`.
+3. The tuple `("tags", ["classics"])` requires Python to hash both members. Hashing reaches the inner list and raises `TypeError`. Storing the list as the dictionary's value works, because lookup needs the key's hash only.
+
+A useful comparison from the set example is `current - incoming` versus intersection. Both begin with the same two sets. The former keeps `"translation"`, which appears only in current. The latter keeps `"classics"`, which occurs in both.
 
 ## Worked example
 
@@ -65,3 +101,20 @@ The two ISBN key instances represent the same edition, so either one can retriev
 - A dictionary preserves insertion order, and a set expresses membership and set algebra.
 - An object's hash and equality must agree. Equal objects share a hash, and unequal objects can collide.
 - Keep the state behind value-based hash keys stable. Inspect the elements as well as the outer container when deciding whether a compound key is hashable.
+
+## Check your understanding
+
+Does a tuple key containing `True` address a distinct entry from one containing `1`?
+
+```python
+entries = {("active", True): "first"}
+entries[("active", 1)] = "second"
+print(len(entries), entries[("active", True)])
+```
+
+<details>
+<summary>Answer</summary>
+
+It prints `1 second`. The tuples have equal members in each position and therefore equal hashes. The second assignment replaces the value for the existing entry.
+
+</details>
