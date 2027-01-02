@@ -6,6 +6,26 @@
 
 A reading list can support `len(reading_list)`, `reading_list[-1]`, and `for entry in reading_list` while keeping control of how entries are stored and added. Start with the operations people need, then provide the corresponding methods.
 
+
+If you give one instance a function named `__len__`, does `len(instance)` call that function? First look at the type's implementation.
+
+```python
+@dataclass
+class ReadingList:
+    _entries: list[Entry] = field(default_factory=list)
+
+    def __len__(self):
+        return len(self._entries)
+
+    def __iter__(self):
+        return iter(self._entries)
+
+    def __getitem__(self, index):
+        return self._entries[index]
+```
+
+The dataclass defines how the wrapper stores state, and the special methods define what built-ins and syntax can do with that state. For `reading_list[-1]`, the interpreter finds `__getitem__` on the wrapper's class and the implementation forwards `-1` to the internal list.
+
 ## Behavior through protocols
 
 In this lesson a protocol is a set of behaviors Python operations expect. An object can support iteration by implementing `__iter__`. It can support indexing by implementing `__getitem__`. Python has a sequence-style fallback that tries integer keys from zero when `__iter__` is absent, stopping when `__getitem__` raises `IndexError`. Implementing `__iter__` directly lets the object define exactly what it yields.
@@ -29,6 +49,13 @@ These operations also have different error requirements. A sequence wrapper can 
 ## Explicit versus implicit method lookup
 
 `reading_list.__len__()` is ordinary attribute lookup. Assigning a same-name function to this instance changes the explicit call. `len(reading_list)` uses implicit special-method lookup on the type, so it still calls `ReadingList.__len__`. When defining behavior for Python syntax or built-ins, implement the special methods on the class. [Python special-method lookup](https://docs.python.org/3.14/reference/datamodel.html#special-method-lookup)
+
+
+### Worked variations · Pass through or intercept
+
+1. Create two wrappers with no `_entries` argument. The default factory runs separately for each, so adding to the first leaves the second at length zero.
+2. Look for a fresh `Entry` with the same key and title as a stored entry. Membership uses iteration and equality, and the dataclass's equality makes the fresh record match.
+3. Assign `reading_list.__len__ = lambda: 99` and compare the explicit call with `len(reading_list)`. The explicit call reads the new instance attribute. The built-in still uses the type's implementation and reports the actual stored count.
 
 ### Worked experiment · A list-backed abstraction
 
@@ -57,6 +84,17 @@ Imagine an importer that needs to discover the columns for each row format. A su
 
 This example registers only columns declared in the new subclass, because `vars(cls)` reads its own namespace. The inherited registry is a single dictionary owned by `ImportRow`, and this example lets later declarations replace an existing format key. A full importer can choose different rules for inherited columns or duplicate names. [Python class creation](https://docs.python.org/3.14/reference/datamodel.html#creating-the-class-object)
 
+
+The declaration the registry consumes is ordinary class syntax.
+
+```python
+class BookRow(ImportRow, format_name="book"):
+    isbn = Column()
+    title = Column()
+```
+
+The first two lines of the trace show each `Column` receiving a name. The third line shows the registry reading those names. Remove one column from this class body and the registered tuple loses that column as soon as the statement runs. No row needs to be constructed.
+
 ### Worked experiment · Setup during class creation
 
 Run from the repo root. The registration messages appear before a `BookRow` instance is ever needed. [registration_hooks.py](../../code/part-2-collections-and-runtime/10-protocols-and-object-design/registration_hooks.py)
@@ -78,3 +116,26 @@ ordinary attribute: title
 - Decide which operations an object should expose and implement the corresponding methods on its class.
 - A dataclass can generate value-oriented methods, while composition lets you choose which operations to delegate.
 - Class-creation hooks can collect metadata during class definition. Under standard class creation, `__set_name__` runs before `__init_subclass__`.
+
+## Check your understanding
+
+Can this object be iterated even though it has no `__iter__` method, and what changes when a subclass explicitly disables that method?
+
+```python
+class Three:
+    def __getitem__(self, index):
+        return ("a", "b", "c")[index]
+
+class LookupOnly(Three):
+    __iter__ = None
+
+print(list(Three()))
+print(LookupOnly()[1])
+```
+
+<details>
+<summary>Answer</summary>
+
+The prints show `['a', 'b', 'c']` and `b`. The first object uses the integer-index fallback until the tuple raises `IndexError`. For `LookupOnly`, `iter` would raise `TypeError` because the subclass explicitly disabled iteration. Direct indexing still uses the inherited `__getitem__`.
+
+</details>
