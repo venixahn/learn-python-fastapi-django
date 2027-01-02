@@ -4,6 +4,8 @@
 
 **Goal.** Follow a deadline from an HTTP request into a stalled dependency, verify resource reclamation, and observe a request finish during graceful shutdown.
 
+Three requests time out because an upstream stays silent. What proves that those requests gave their upstream connections back? A 504 describes the HTTP outcome. The peer can independently tell you whether the resource closed.
+
 ## Give the work a deadline and a concurrency limit
 
 [The load probe](../../code/part-8-operations/37-load-timeouts-and-recovery/load_probe.py) starts a Uvicorn HTTP application and a small upstream fixture, both on loopback. The fixture accepts one command per connection. The `stall` command keeps the connection open and sends no result, so the test controls the fault without depending on an unavailable service. Two requests start together, and a third follows after the first pair releases its upstream connections.
@@ -20,7 +22,30 @@ An external cancellation has a different owner. Let it propagate after cleanup s
 
 The `hold` command pauses behind an event instead of timing out immediately. The test waits for the fixture to receive that request, asks Uvicorn to shut down, and observes its shutdown entry point while the request is pending. Releasing the fixture lets the accepted request finish with 200 and the server then stops. The shutdown hook is an observation point in this experiment. The application uses Uvicorn's normal graceful shutdown path. A real supervisor typically initiates shutdown with a process signal. The graceful timeout bounds how long the server waits for active work. [Uvicorn server behavior](https://uvicorn.dev/server-behavior/#graceful-process-shutdown)
 
-Follow the [shared environment setup](../ROADMAP.md#part-7--django-in-depth), then run from the repository root.
+## Trace the state change, then vary the budget owner
+
+This abridged section of the handler puts the concurrency slot and socket I/O under the same deadline:
+
+```python
+async with asyncio.timeout(budget), slots:
+    reader, writer = await asyncio.open_connection("127.0.0.1", downstream_port)
+    try:
+        # Send the fixture command.
+        await reader.readuntil(b"\n")
+    finally:
+        writer.close()
+        await writer.wait_closed()
+```
+
+The endpoint acquires a slot, opens the socket, and suspends while reading. At the deadline, cancellation resumes the coroutine at the await, the `finally` closes the socket, and leaving `slots` makes capacity available again. The timeout becomes `TimeoutError` outside its own scope, where the HTTP layer turns it into 504. The upstream observes one EOF per stalled request.
+
+**Switch to a healthy upstream reply.** The same handler reads a full line and exits without a timeout. The subsequent 200 demonstrates that the semaphore and the server can still do useful work after the failed batch.
+
+**Start shutdown during a held request.** The held path uses a gate and a larger request budget. Wait until the upstream confirms it is holding the request, start shutdown, and then release the gate. The trace shows the accepted request finishing before the server stops. No retry is necessary in that observed run.
+
+## Run the experiment
+
+Follow the [shared environment setup](../part-7-django/29-startup-and-the-request-lifecycle.md#setup), then run from the repository root.
 
 ```sh
 python code/part-8-operations/37-load-timeouts-and-recovery/load_probe.py
@@ -35,6 +60,17 @@ Request still active when shutdown began: True
 In-flight request drained: 200
 Server stopped: True
 ```
+
+## Check your understanding
+
+A request has already spent 180 ms waiting for a slot under a 200 ms deadline. How much application budget is left for connecting and reading? How would moving the timeout inside the semaphore change this?
+
+<details>
+<summary>Answer</summary>
+
+About 20 ms remain, because the current timeout starts before the wait for a slot. If the timeout starts after acquisition, I/O gets its own 200 ms budget and a request can spend extra time waiting first. A separate admission or queue bound would then control that earlier wait.
+
+</details>
 
 ## Recap
 
