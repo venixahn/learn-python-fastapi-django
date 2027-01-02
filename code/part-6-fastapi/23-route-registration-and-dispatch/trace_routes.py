@@ -45,6 +45,11 @@ def load_routes():
     for route in module.app.routes:
         if isinstance(route, APIRoute):
             print("registered:", route.path, signature(route.endpoint))
+    book_route = next(
+        route for route in module.app.routes
+        if isinstance(route, APIRoute) and route.endpoint is module.get_book
+    )
+    print("route methods:", sorted(book_route.methods))
     return module
 
 
@@ -91,6 +96,11 @@ async def exercise(module):
         print("endpoint reached after invalid query:", "get_book" in observed)
         assert invalid.status_code == 422
         assert "get_book" not in observed
+
+        wrong_method = await client.post("/books/one")
+        print("wrong method:", wrong_method.status_code, wrong_method.headers["allow"])
+        assert wrong_method.status_code == 405
+        assert wrong_method.headers["allow"] == "GET"
 
     transport = httpx.ASGITransport(app=module.reversed_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
