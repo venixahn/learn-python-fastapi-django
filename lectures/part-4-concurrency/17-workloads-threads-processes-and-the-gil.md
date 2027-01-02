@@ -4,6 +4,8 @@
 
 **Goal.** Choose a concurrency model by measuring what a workload waits for and identifying which state it shares.
 
+Two workers each increment a counter once. The program finishes and reports one increment. If the GIL controls who executes Python code, how could both workers lose track of an update? Begin by tracing when each worker reads the counter, then use the same idea of independent work to compare executor timings.
+
 ## Waiting and computing make different demands
 
 A concurrent program can keep several operations in progress. Parallel execution means some of those operations are actually running at the same time. A program can benefit from concurrency on one CPU core when it uses time spent waiting on one operation to advance another.
@@ -38,9 +40,36 @@ waiting           0.961s     0.242s     0.316s
 calculation       0.268s     0.257s     0.077s
 ```
 
+### Compare one row at a time
+
+For the waiting row, the sequential run pays one sleep after another. A thread or process can hand off the CPU during its sleep, so four workers can overlap four waiting operations. Process setup is included in that first timing. For the calculation row, workers spend their time executing Python. The GIL-enabled threads share one interpreter's execution capacity, so there is little change in the observed time. Warm processes have independent interpreters and use the machine's cores in this example.
+
+Separate the observation from the cause. A shorter process timing for this workload says that saved compute time exceeded scheduling and transfer costs in this run. A one-core limit, a tiny calculation, or larger inputs to serialize can change the result.
+
 ## Protect the whole update
 
 A read followed by a write is a compound operation. The two workers below each read zero, then meet at a barrier. Each computes and writes one using its own snapshot, so one update is lost. Coordinating their order makes the race reproducible. With a lock around the read and write together, the second thread reads the first thread's new value. Putting the barrier inside that critical section would instead deadlock both workers, because one would wait at the barrier while the other waited for the lock.
+
+The two branches of the experiment change the interval that other threads can observe.
+
+```python
+if use_lock:
+    with lock:
+        snapshot = value
+        value = snapshot + 1
+else:
+    snapshot = value
+    halfway.wait(timeout=5)
+    value = snapshot + 1
+```
+
+| Step | Without the lock | With the lock |
+| --- | --- | --- |
+| A reads | Reads 0 and waits at the barrier | Acquires the lock and reads 0 |
+| B tries to read | Reads 0 and releases the barrier with A | Waits for A to release the lock |
+| Writes | Both workers store 1 from their own snapshot | A stores 1. Then B reads 1 and stores 2. |
+
+The barrier deliberately arranges the failing interleaving. It gives a reproducible example of a race whose exact order would otherwise depend on scheduling.
 
 ### Worked experiment · A lost update
 
@@ -61,3 +90,14 @@ Lock across read and write: 2
 - Compare identical work and account for startup, waiting, and CPU limits.
 - Check the interpreter's GIL state before interpreting CPU-bound thread results.
 - Synchronize the whole shared operation that needs to be atomic.
+
+## Check your understanding
+
+A third version puts a lock around only `value = snapshot + 1` while leaving the snapshot read and barrier outside it. Will the final count become two?
+
+<details>
+<summary>Answer</summary>
+
+No. Both snapshots already contain zero when the barrier releases. The lock serializes the writes, but each still stores one. The read and write that form the decision must share the same critical section.
+
+</details>
