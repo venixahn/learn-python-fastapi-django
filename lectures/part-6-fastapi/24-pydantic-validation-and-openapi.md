@@ -4,6 +4,8 @@
 
 **Goal.** Trace how a JSON request becomes typed Python data and how response validation shapes the JSON clients receive.
 
+**Question.** One `POST /books` sends an ISBN as a number. Another sends a valid book, but the route returns a dictionary without its author. Which request fails before the endpoint, and which one reveals a bug in the endpoint?
+
 A client posting a reading-list record crosses two different boundaries. The input model checks the request before FastAPI calls the endpoint. The output model checks and serializes the returned value before the response goes back over ASGI.
 
 ## Decode JSON, then validate the decoded value
@@ -13,6 +15,23 @@ In [book_models.py](../../code/part-6-fastapi/24-pydantic-validation-and-openapi
 The example's `RequestValidationError` handler returns the location, message, and type. Returning raw error inputs can echo client data or fail during JSON encoding. The probe sends two values Python's decoder can represent but this endpoint rejects, an escaped unpaired surrogate and a non-finite number. Both produce a printable 422 response.
 
 The model takes the same `isbn`, `title`, and `author` fields used by the importer. `ConfigDict(strict=True)` asks Pydantic to enforce the declared Python types without conversions such as accepting bytes for strings. `Field(min_length=1)` adds an expressible length constraint. The custom `AfterValidator` additionally checks for non-whitespace content and valid UTF-8 text after the string check. The validator preserves the accepted value in full, so `" Emma "` returns with its spaces. Extra input fields are ignored by the model's default configuration.
+
+### Follow one successful write request
+
+The endpoint in the validation checkpoint receives a typed argument and returns a plain dictionary.
+
+```python
+@app.post("/books", response_model=BookOutput, status_code=status.HTTP_201_CREATED)
+async def create_book(book: BookInput) -> dict[str, object]:
+    return {**book.model_dump(), "internal_shelf_code": "reference:A"}
+```
+
+1. The route selection from [lesson 23](23-route-registration-and-dispatch.md) has already chosen `create_book`. FastAPI reads the HTTP body and decodes it to Python values.
+2. Field checks turn the decoded object into `BookInput`. The title `" Emma "` passes the nonblank check with its original spaces. The endpoint receives the model object rather than the original JSON bytes.
+3. The endpoint dumps the model, adds its internal field, and returns the dictionary.
+4. FastAPI checks the returned dictionary against `BookOutput` and serializes the public fields. The response body contains `isbn`, `title`, and `author`. It leaves out the shelf code because the output model has no such field.
+
+Keep this route contract in mind. [Lesson 25](25-dependencies-lifespan-and-persistence.md) follows the same operation into an SQLite transaction. [Lesson 26](26-auth-authorization-and-api-errors.md) gives the stored book an owner.
 
 ## Strict input depends on the entry point
 
@@ -30,7 +49,7 @@ The diagnostic endpoint returns an incomplete dictionary with no `author`. FastA
 
 FastAPI combines route metadata with JSON Schema produced for its Pydantic types. In the document served at `/openapi.json`, `paths["/books"]["post"]` points to the input model for the request body and the output model for the 201 response. Resolve those references under `components.schemas` to inspect their field rules. The schema includes `minLength` and required field names. The whitespace and UTF-8 checks are described as text and enforced by the runtime validator. Read both the schema and the validation behavior when designing a client. [FastAPI OpenAPI reference](https://fastapi.tiangolo.com/reference/fastapi/#fastapi.FastAPI.openapi)
 
-Follow the [Part 6 setup](../ROADMAP.md#part-6--fastapi-in-depth) and run [probe_models.py](../../code/part-6-fastapi/24-pydantic-validation-and-openapi/probe_models.py) from the repository root. It exercises direct Pydantic validation, both HTTP boundaries, and the generated schema in-process.
+Follow the [FastAPI setup](23-route-registration-and-dispatch.md#setup) and run [probe_models.py](../../code/part-6-fastapi/24-pydantic-validation-and-openapi/probe_models.py) from the repository root. It exercises direct Pydantic validation, both HTTP boundaries, and the generated schema in-process.
 
 ```sh
 python code/part-6-fastapi/24-pydantic-validation-and-openapi/probe_models.py
@@ -58,8 +77,31 @@ client sees invalid outgoing result: 500
 
 This example simulates a successful create operation to expose response conversion. The persistence lesson adds the transaction that makes 201 represent a stored record.
 
+## Worked variations · Move the fault across a boundary
+
+Change a single stage of the successful path and predict whether `create_book` should get called. The probe distinguishes these outcomes using the response or exception location.
+
+| What changes | What the probe observes | Why |
+| --- | --- | --- |
+| The document is cut off at `{"title":` | 422, `json_invalid` | The decoder cannot produce a Python value for Pydantic. |
+| The document is valid, with a number for ISBN and a blank title | 422 with two errors under `body` | The dictionary reaches the model. Strict string validation rejects the number, and the custom validator rejects the whitespace-only string. |
+| The server's diagnostic endpoint returns a book without an author | `ResponseValidationError` inside the transport, or 500 at the HTTP boundary | The response contract has been broken after endpoint execution. |
+
+The raw JSON date in the Pydantic-only probe is a variation at an earlier stage. It goes straight from JSON to Pydantic, while the HTTP test first invokes the framework's JSON decoder. The two paths need not give Pydantic the same representation.
+
 ## Recap
 
 - Keep JSON decoding, field validation, endpoint invocation, and output serialization distinct when interpreting errors.
 - Check the actual validator entry point when strict behavior differs between raw JSON and Python values.
 - Use the public response model and generated schema to verify what clients may expect. Test custom rules and server error paths separately.
+
+## Check your understanding
+
+Your HTTP client sends a valid string ISBN and a title consisting entirely of spaces. It checks the generated schema and sees only a minimum length of one. Why can the server still return 422, and could this request reach an audit insert in lesson 25's write path if the same input model is used?
+
+<details>
+<summary>Answer</summary>
+
+The schema records the length constraint, while the runtime validator also checks content after inspecting whitespace. The value fails while FastAPI prepares the endpoint arguments, so the endpoint and any insert it performs are skipped. Keep the custom behavior in a contract test even when you also check the schema.
+
+</details>
