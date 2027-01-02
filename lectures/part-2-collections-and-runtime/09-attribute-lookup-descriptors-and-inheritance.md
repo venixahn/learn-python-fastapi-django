@@ -6,6 +6,18 @@
 
 `book.pages` could read a stored value, invoke a getter, or end in a fallback that computes an attribute. The spelling is identical. The class and instance state decide which path Python takes.
 
+
+Why does this experiment still read 120 when the instance dictionary visibly contains `-1`?
+
+```python
+book = Book("Python's Data Model", 120)
+book.__dict__["pages"] = -1
+print(vars(book)["pages"])
+print(book.pages)
+```
+
+The first print indexes the instance dictionary directly. The second uses the attribute protocol. Python finds `pages` on the class, discovers that the object there can intercept writes and reads, and calls its getter. The getter reads `_pages`, which the setter assigned during construction.
+
 ## How default instance lookup works
 
 For a normal instance using `object.__getattribute__`, Python first looks for the name in the class's method resolution order (MRO). The first class definition it finds is the class-side candidate. It then selects a result in this order.
@@ -33,6 +45,20 @@ A descriptor is an object with `__get__`, `__set__`, or `__delete__` on its type
 Default class lookup can consult a metaclass as well as bases. When Python finds a descriptor in the class's own MRO during `Book.pages`, its getter receives `None` for the instance and `Book` for the owner. Here `PositivePages.__get__` returns the descriptor itself on that path. `vars(Book)["pages"]` reads the raw class dictionary entry, and `inspect.getattr_static` can inspect an attribute without invoking its getter. [Python descriptor guide](https://docs.python.org/3.14/howto/descriptor.html#invocation-from-a-class)
 
 Python functions in a class dictionary are non-data descriptors. `book.label` returns a bound method with `__self__` set to `book` and `__func__` set to the underlying function. Calling that method supplies `book` as the first argument. `Book.label(book)` supplies the same argument explicitly. A function stored directly on an instance does not acquire a receiver through ordinary lookup.
+
+
+### Worked variations · Follow the winning candidate
+
+```python
+book.display_title = "Data model notes"
+print(book.display_title)
+del book.display_title
+print(book.display_title)
+```
+
+The class's `DisplayTitle` supplies only `__get__`. The new instance entry therefore wins the first read. Deleting the entry uncovers the descriptor again, and its getter returns the uppercase title. Compare that sequence with the `pages` read, which still uses the data descriptor even when a same-name entry exists.
+
+A bound method gives another useful contrast. When you save `method = book.label`, the function's descriptor creates a callable with `__self__ = book` and `__func__` pointing to the function in the class dictionary. The receiver is already stored, so `method()` and `Book.label(book)` call the same underlying function with the same receiver.
 
 ### Worked experiment · Attribute lookup
 
@@ -74,6 +100,9 @@ In an ordinary instance method, zero-argument `super()` combines the class where
 
 Cooperative methods agree on the call shape and pass control along with `super()`, ending in a method that handles the operation. Here `Shelf.steps` terminates the chain before `object`, which has no `steps`. Calling `Shelf.steps(self)` directly from `NamedShelf.steps` would skip the intervening `LoggedShelf` behavior.
 
+
+Consider the two siblings in the chain. Both derive from `Shelf`, and both call the same expression, `super().steps()`. On a `ReadingShelf` receiver, the MRO places `LoggedShelf` after `NamedShelf`. The expression inside `NamedShelf.steps` continues there first, and the one inside `LoggedShelf.steps` then reaches `Shelf`. The probe's explicit `super(NamedShelf, shelf)` starts behind `NamedShelf`, so it returns only the last two steps.
+
 ### Worked experiment · A multiple-inheritance chain
 
 Run from the repo root. [cooperative_super.py](../../code/part-2-collections-and-runtime/09-attribute-lookup-descriptors-and-inheritance/cooperative_super.py)
@@ -94,3 +123,28 @@ after NamedShelf: LoggedShelf → Shelf
 - Inspect the raw class dictionary or use `inspect.getattr_static` when reading the attribute would run code.
 - A bound method carries its underlying function and the receiving object.
 - Use the receiver's MRO and the defining class to predict where `super()` continues.
+
+## Check your understanding
+
+What does the subclass return even though its base has a getter for the same name?
+
+```python
+class Base:
+    @property
+    def pages(self):
+        return 120
+
+class Preview(Base):
+    pages = 1
+
+item = Preview()
+item.__dict__["pages"] = 2
+print(item.pages)
+```
+
+<details>
+<summary>Answer</summary>
+
+It prints `2`. Searching the MRO finds the plain `Preview.pages` first and chooses it as the class-side candidate. The instance value outranks that candidate. Lookup does not continue to the property's definition on `Base`.
+
+</details>
