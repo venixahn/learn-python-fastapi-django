@@ -1,0 +1,15 @@
+{% extends "library/base.html" %}
+{% block content %}
+<h1>Reading list</h1>
+<ul>
+{% for book in books %}
+  <li>
+    <a href="{% url 'book_detail' %}?isbn={{ book.isbn|urlencode:'' }}">{{ book.title }}</a>
+    by {{ book.author }}
+    {% if book.owner %} · {{ book.owner.username }}{% else %} · Shared{% endif %}
+  </li>
+{% empty %}
+  <li>Your reading list is empty.</li>
+{% endfor %}
+</ul>
+{% endblock %}

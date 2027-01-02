@@ -1,0 +1,8 @@
+{% extends "library/base.html" %}
+{% block title %}{{ book.title }} · Reading list{% endblock %}
+{% block content %}
+<h1>{{ book.title }}</h1>
+<p>{{ book.author }}</p>
+<p>ISBN {{ book.isbn }}</p>
+{% if book.owner %}<p>Owned by {{ book.owner.username }}</p>{% else %}<p>Shared book</p>{% endif %}
+{% endblock %}
