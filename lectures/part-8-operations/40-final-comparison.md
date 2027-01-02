@@ -4,6 +4,8 @@
 
 **Goal.** Trace the same write through both frameworks, locate two failures at different boundaries, and verify both repairs against the database.
 
+The same book write fails with 500 in one app and 403 in the other. Start with the boundary that could have produced each status, then use a fresh database connection to see what happened.
+
 ## Trace the write paths
 
 Both apps create a book owned by Alice from the same `isbn`, `title`, and `author` values. The slash in the ISBN remains data. Each workflow writes the book, its ownership, and its audit event in one transaction. Ownership lives in a separate row in the FastAPI example and on the book's foreign key in the Django model.
@@ -25,7 +27,22 @@ Consult [lesson 23](../part-6-fastapi/23-route-registration-and-dispatch.md) and
 
 Finally, Bob requests the private book through both HTTP applications and gets 404 in each. That check protects the intended visibility rule even though the frameworks use different session and serialization mechanisms.
 
-Follow the [shared environment setup](../ROADMAP.md#part-7--django-in-depth), then run [the comparison](../../code/part-8-operations/40-final-comparison/compare_writes.py) from the repository root. It reuses the [lesson 39 deployment harness](../../code/part-8-operations/39-deploy-and-verify/deploy_lab.py) to run and clean up the two local HTTP processes with isolated database files.
+## Walk the failure and repair as two controlled variations
+
+**FastAPI, change only the database schema.** Keep the request, bearer and input fixed. With the audit table unavailable, the insert of the book can begin and the audit insert fails. Leaving the transaction rolls back the write. The script queries the base book and owner tables directly. After restoring the table it sends the same request; the committed join now contains the book, Alice's ownership, and the `created` event.
+
+**Django, change only the token used to submit.** Login regenerates the CSRF secret. A form token obtained before login fails validation when paired with the new cookie. The response is 403 before the view enters the transaction. The script reads an authenticated form and resubmits:
+
+```python
+token = form_token(browser.get("/books/new/"))
+success = browser.post("/books/new/", data={**BOOK, "csrfmiddlewaretoken": token})
+```
+
+The response is a redirect, and fetching its target gives 200. Inspect the stored values as well as the final status. Bob's 404 then verifies the same visibility invariant for both successful writes.
+
+## Run the experiment
+
+Follow the [shared environment setup](../part-7-django/29-startup-and-the-request-lifecycle.md#setup), then run [the comparison](../../code/part-8-operations/40-final-comparison/compare_writes.py) from the repository root. It reuses the [lesson 39 deployment harness](../../code/part-8-operations/39-deploy-and-verify/deploy_lab.py) to run and clean up the two local HTTP processes with isolated database files.
 
 ```sh
 python code/part-8-operations/40-final-comparison/compare_writes.py
@@ -39,6 +56,17 @@ Django fault: 403, login rotated the CSRF secret, no committed book or audit row
 Django repaired: 302 then 200, book/owner/audit committed: ('private/fast-and-django', 'Python in practice', 'Example Author', 'alice', 'created')
 Django Bob detail: 404
 ```
+
+## Check your understanding
+
+Suppose an authorized create appears to fail at the client after sending the body. What evidence would let you decide whether to report failure or look for an existing record before retrying?
+
+<details>
+<summary>Answer</summary>
+
+Locate the operation in server logs and read the committed state for the intended ISBN using an authorized lookup. A disconnect can occur after commit but before the response reaches the client. In this project the ISBN, stored fields, and committed audit event are evidence. If the row may have predated the request, compare the payload with the stored values and correlate the server logs with a request identifier before attributing it to this attempt. Replaying the request may only encounter a duplicate.
+
+</details>
 
 ## Recap
 
