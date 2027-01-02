@@ -6,7 +6,24 @@
 
 ## Bindings and identity
 
-Start with `alias = tags`. Python evaluates `tags` and binds `alias` to the resulting object. The list has two names here. A function parameter gives the same object another local name when the caller passes that object. A method call like `tags.append("queued")` changes the shared list. An assignment like `tags = ["local"]` changes the function's own binding. The caller can observe the append through either of its names.
+Which list changes when the function calls `append`, and which name changes when the function assigns a new list?
+
+```python
+def add_tag(tags):
+    tags.append("queued")
+    tags = ["local"]
+    return tags
+
+tags = ["new"]
+alias = tags
+returned = add_tag(alias)
+```
+
+Follow these three steps before seeing the output:
+
+1. `alias = tags` points both caller names at the original list.
+2. Calling `add_tag(alias)` binds the parameter to that same list. `append` edits the list every existing name sees.
+3. The assignment in the function moves only its local name to a new list. The return value gives the caller a name for that new list.
 
 ```mermaid
 flowchart LR
@@ -32,6 +49,28 @@ Augmented assignment evaluates the target once. It evaluates the right-hand side
 - Unpacking distributes iterable items over targets. A starred target collects the remaining items into a list. In `left, right = right, left`, the right-hand side is evaluated before the left-hand assignments.
 - An annotated assignment attaches type information under the rules of its scope. The local declaration `topic_count: int = len(topics)` binds the value and lets a static checker reason about the name. A type annotation itself supplies no automatic runtime check.
 - `del name` removes a binding. `del fields["draft"]` asks the mapping to remove an item. In the example, removing the name `title` leaves its former value reachable through `fields`.
+
+
+### Worked variations · Change the operation
+
+```python
+alias += ["urgent"]
+alias = alias + ["archived"]
+```
+
+After the first line, the two names still share the original list. The second expression constructs a new list before rebinding `alias`, so `tags` contains `"urgent"` and lacks `"archived"`. Compare the two lines of the trace that start with `list`.
+
+Now assign through a tuple slot.
+
+```python
+record = ("978-000", ["history"])
+try:
+    record[1] += ["classic"]
+except TypeError:
+    print(record[1])
+```
+
+Predict the list after the failure. Python retrieves the list and extends it, then attempts to store it back into the tuple. The write to the tuple fails, but the list already contains `"classic"`. The experiment first adds `"fiction"` to the list, so its captured result has three entries.
 
 Run the [binding experiment](../../code/part-1-syntax-and-semantics/01-names-objects-and-assignment/bindings.py) from the repository root.
 
@@ -90,8 +129,38 @@ template: ('label=', '')
 interpolation: ten label r >7
 ```
 
+## Syntax survey index
+
+| To review | Go to |
+| --- | --- |
+| Source layout, literal families, names, assignment, unpacking, and deletion | This lesson's two examples |
+| Operators, calls, subscripts, displays, comprehensions, conditionals, loops, and matching | [02 — Expressions and control flow](02-expressions-and-control-flow.md) |
+| Functions, binding, decorators, import forms, class headers, typing, and generator syntax | [03 — Functions, scope, and decorators](03-functions-scope-and-decorators.md) |
+| Exception forms, context managers, and async syntax | [04 — Exceptions and resource ownership](04-exceptions-and-resource-ownership.md) |
+
+Use the [Python 3.14 grammar](https://docs.python.org/3.14/reference/grammar.html) when you need to look up a particular form.
+
 ## Recap
 
 - Assignment binds a target to a result. Mutation changes an existing object and is visible through aliases.
 - Follow the actual type when reasoning about operators such as `+=`.
 - The same characters can have distinct roles in source. Check the token's grammatical position and the kind of literal it starts.
+
+## Check your understanding
+
+Which object does `old` refer to at the end?
+
+```python
+items = ["a"]
+old = items
+items = items + ["b"]
+del items
+print(old)
+```
+
+<details>
+<summary>Answer</summary>
+
+The output is `['a']`. Concatenation makes a new list and the assignment binds `items` to it. Deleting that binding leaves `old` linked to the original list.
+
+</details>
