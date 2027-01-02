@@ -4,26 +4,77 @@
 
 **Goal.** Follow a declared field into model metadata, then add and populate a column while preserving an existing row.
 
-## The class declaration builds metadata
+**Question.** When Python executes `title = models.CharField(max_length=200)`, where does that field go? If you add a similar field to an app with an existing book, what makes the database column appear, and what value will that book receive?
 
-[Lesson 08](../part-2-collections-and-runtime/08-type-and-classes.md) separated executing a class body from constructing an instance. Apply that distinction to `title = models.CharField(max_length=200)` in the [Book model](../../code/part-7-django/29-startup-and-the-request-lifecycle/reading_lab/catalog/models.py). The right-hand side constructs a field object when the class body runs. `ModelBase.__new__` assembles the model and attaches objects that implement `contribute_to_class`. The field contributes its metadata to `Book._meta` and installs an attribute descriptor. In the pinned build, `Book._meta.get_field("title")` returns a `CharField`, and the entry under `vars(Book)["title"]` is a `DeferredAttribute`. Both originate in the same declaration and serve different callers. [Model _meta API](https://docs.djangoproject.com/en/5.2/ref/models/meta/) · [ModelBase source for Django 5.2.20](https://github.com/django/django/blob/5.2.20/django/db/models/base.py) · [Fields source for Django 5.2.20](https://github.com/django/django/blob/5.2.20/django/db/models/fields/__init__.py)
+## Follow one field through class creation
 
-The model's metadata describes the desired table. Migration operations describe transitions in schema and migration state. `makemigrations` compares the current model state with the state reconstructed from migration files. `migrate` orders operations through their dependencies, applies the pending work to the selected database, and records what ran. [Django migrations](https://docs.djangoproject.com/en/5.2/topics/migrations/)
+The [Book model](../../code/part-7-django/29-startup-and-the-request-lifecycle/reading_lab/catalog/models.py) has several fields and an index. Focus on one declaration.
 
-## Carry a populated database across two states
+```python
+class Book(models.Model):
+    title = models.CharField(max_length=200)
+```
 
-The [initial migration](../../code/part-7-django/29-startup-and-the-request-lifecycle/reading_lab/catalog/migrations/0001_initial.py) creates the author, tag, and book tables. The experiment uses the migration state's historical models to insert a book. That version of `Book` has no `shelf_key`. The [second migration](../../code/part-7-django/29-startup-and-the-request-lifecycle/reading_lab/catalog/migrations/0002_shelf_key.py) changes the populated table in stages.
+In [lesson 08](../part-2-collections-and-runtime/08-type-and-classes.md), a class body's namespace was the input to its metaclass. Here the base class `models.Model` supplies `ModelBase` as the metaclass. The field is an actual `CharField` object before the finished `Book` class exists.
 
-1. `AddField` adds a nullable column so existing rows remain valid.
-2. `RunPython` uses the historical app registry passed to the migration and the schema editor's database alias. It fills each existing row with the case-folded title, limited to the field's 200 characters. It materializes each batch in primary-key order before updating the same table, so no result cursor remains open during those updates.
-3. `AlterField` makes the column non-nullable. SQLite rebuilds the table for this change in the pinned run.
-4. `AddIndex` creates the `(author_id, title)` index that the next lesson inspects.
+1. Python evaluates `models.CharField(max_length=200)` and stores the resulting object under `title` in the class namespace.
+2. `ModelBase.__new__` creates the class. It handles objects with `contribute_to_class` separately from ordinary class attributes and has the field contribute to the new class.
+3. The field registers itself with `Book._meta` and installs a `DeferredAttribute` under the instance attribute name. The ORM can look up the field to find its column and constraints. Instance access takes the descriptor path, which can load a deferred value when an instance needs it.
 
-The historical model in a data migration stays at that point in the migration graph. Importing the current model would make an old migration depend on future model changes. The reverse data operation is a no-op here because reversing the earlier `AddField` then drops the derived column. The batches bound the amount read into memory. The migration still has a single transaction, so evaluate write locks and coordinate concurrent writes before applying a similar change to a large table. [Historical models](https://docs.djangoproject.com/en/5.2/topics/migrations/#historical-models) · [RunPython](https://docs.djangoproject.com/en/5.2/ref/migration-operations/#runpython)
+```python
+field = Book._meta.get_field("title")
+print(type(field).__name__, field.model is Book, field.column)
+print(type(vars(Book)["title"]).__name__)
+```
+
+Predict the two type names before checking the transcript below. The first expression asks the model's metadata for the field. The second reads the class dictionary directly, where the instance attribute descriptor was installed. Both are tied to the same declaration. [Model metadata API](https://docs.djangoproject.com/en/5.2/ref/models/meta/) · [ModelBase source for Django 5.2.20](https://github.com/django/django/blob/5.2.20/django/db/models/base.py) · [Field source for Django 5.2.20](https://github.com/django/django/blob/5.2.20/django/db/models/fields/__init__.py)
+
+```mermaid
+flowchart LR
+    Body["Execute the class body"] --> Field["CharField in the namespace"]
+    Field --> Meta["ModelBase assembles Book"]
+    Meta --> Options["Book._meta holds the field"]
+    Meta --> Attribute["Book.title exposes the descriptor"]
+```
+
+## Keep three kinds of state in view
+
+Suppose the current `Book` class includes `shelf_key`, but the database was last deployed before that change. You can have all three of these states at once.
+
+| State | Where to inspect it | What it tells you |
+| --- | --- | --- |
+| Current Python model | `Book._meta.get_field("shelf_key")` | The field the running code expects |
+| Historical model | `historical_apps.get_model("catalog", "Book")` | The fields that exist at a selected point in migration history |
+| Database schema and records | SQLite inspection and executed SQL | The column, constraint, index, and data that actually exist |
+
+`makemigrations` makes a new migration by comparing the current models with the state reconstructed from the migration files. `migrate` applies the pending operations to the selected database in dependency order and records them as applied. This difference matters when a model change appears in Python before its column appears in a deployed database. [Django migrations](https://docs.djangoproject.com/en/5.2/topics/migrations/)
+
+## Walk one existing book through the change
+
+The example opens a temporary SQLite file and applies [migration 0001](../../code/part-7-django/29-startup-and-the-request-lifecycle/reading_lab/catalog/migrations/0001_initial.py). It obtains the historical model from that version of the registry and writes a book titled `Pride and Prejudice`. Trying to seed the older database with the current `Book` could generate SQL that includes a column the old table lacks.
+
+[Migration 0002](../../code/part-7-django/29-startup-and-the-request-lifecycle/reading_lab/catalog/migrations/0002_shelf_key.py) needs to give every existing book a shelf key derived from its own title. Here is the sequence and the state the row reaches after each operation.
+
+| Operation | Existing row after this step | What to look for |
+| --- | --- | --- |
+| `AddField` | Original title and a null `shelf_key` | `ALTER TABLE … ADD COLUMN … NULL` |
+| `RunPython` | Original title and `pride and prejudice` | The `UPDATE` identifies the existing row by its primary key |
+| `AlterField` | Same values, with the key required by the schema | A replacement SQLite table and a final non-null column |
+| `AddIndex` | Same row values | A separate index on `(author_id, title)` |
+
+The backfill uses the registry and database alias passed to the migration. Those two lines let the same operation use schema state appropriate to its position in migration history and the database the runner selected.
+
+```python
+Book = apps.get_model("catalog", "Book")
+alias = schema_editor.connection.alias
+ordered_books = Book.objects.using(alias).order_by("pk")
+```
+
+Each batch is materialized before updating the table, then the next batch starts after its last key. That bounds the number of rows held in memory and exhausts the SELECT cursor before the same connection writes to the table. The migration still runs in a single transaction in this SQLite lab. For a large production table, plan how concurrent writes and locks will be handled. [Historical models](https://docs.djangoproject.com/en/5.2/topics/migrations/#historical-models) · [RunPython](https://docs.djangoproject.com/en/5.2/ref/migration-operations/#runpython)
 
 ## Worked experiment · Record the actual SQL
 
-Follow the [Part 7 setup](../ROADMAP.md#part-7--django-in-depth). Run [migrate_books.py](../../code/part-7-django/30-models-metaclasses-and-migrations/migrate_books.py) from the repository root. It drives Django's migration executor against a temporary SQLite file. It prints selected statements from the executed SQL, inspects the final nullability, and checks for unrecorded model changes with `makemigrations --check --dry-run`.
+Follow the [Django setup](29-startup-and-the-request-lifecycle.md#setup). Run [migrate_books.py](../../code/part-7-django/30-models-metaclasses-and-migrations/migrate_books.py) from the repository root. It drives Django's migration executor against a temporary SQLite file. It prints selected statements from the executed SQL, inspects the final nullability, and checks for unrecorded model changes with `makemigrations --check --dry-run`. Look for the field and descriptor names first. Then read the nullable-column statement, the row update, and the final constraint as three distinct events.
 
 ```sh
 python code/part-7-django/30-models-metaclasses-and-migrations/migrate_books.py
@@ -48,6 +99,38 @@ history: ['0001_initial', '0002_shelf_key']
 ```
 
 `sqlmigrate` can show SQL for schema operations in a migration. To inspect the writes made by a Python data operation, run the migration on representative data and capture the executed statements as this experiment does. SQLite statement forms can differ from those on other databases.
+
+## Worked variations
+
+First, load the current model against a database with no tables and change a field on an unsaved instance. Predict whether those operations require the table. Second, migrate a book titled `Straße` forward, reverse the migration, and apply it again. Predict whether reversing it should change the original title.
+
+Run [migration_variations.py](../../code/part-7-django/30-models-metaclasses-and-migrations/migration_variations.py).
+
+```sh
+python code/part-7-django/30-models-metaclasses-and-migrations/migration_variations.py
+```
+
+```text
+Model loaded, table exists: False
+Draft title and SQL queries: Edited draft 0
+Forward key: strasse
+Reversed title: Straße
+Reversed schema has shelf_key: False
+Reapplied key: strasse
+```
+
+Constructing and editing the draft only touches Python state. Persisting it would require the database schema. In the second variation, the data operation's reverse is a no-op because reversing the earlier `AddField` drops the derived column. The original title was never overwritten. When the forward operations run again, the preserved title supplies the same key.
+
+## Check your understanding
+
+A teammate wants to add a required `summary` field to a table with ten thousand books. The summary must be derived individually from each existing book, and the newest model already declares the field. Why should the migration still obtain the historical model through its registry, and at which step should the database start rejecting nulls?
+
+<details>
+<summary>Answer</summary>
+
+Add the nullable column, backfill via the historical model at that point in the migration graph, then add the non-null constraint. The historical model's fields match the schema at that step even if a future developer adds or removes columns in the current model. Imposing the constraint after the backfill ensures existing rows have a value before the database starts requiring one.
+
+</details>
 
 ## Recap
 
