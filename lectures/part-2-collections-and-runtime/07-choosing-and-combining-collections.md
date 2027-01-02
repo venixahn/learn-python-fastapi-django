@@ -6,6 +6,19 @@
 
 ## Decide what each collection must answer
 
+
+If an earlier import says “The Odyssey” and a later row gives the same ISBN a new title and an urgent priority, which record reaches the scheduler? That choice has to be made before grouping or counting.
+
+```python
+def first_by_isbn(records):
+    index = {}
+    for record in records:
+        index.setdefault(record.isbn, record)
+    return index
+```
+
+Read this as a sequence of decisions. Each record proposes a key and value. The first proposal for an ISBN creates the entry. Every later proposal reads the existing entry through `setdefault`. Its priority and tags therefore never reach the later operations in the first-record path.
+
 The importer sees records in input order, encounters duplicate ISBNs, and needs four views of the data. One view finds a book by ISBN, another finds books by author, another counts tags, and the fourth chooses which book to handle next.
 
 | Question | Structure | Rule in this lab |
@@ -28,6 +41,31 @@ A `Counter` adds counts when you call `update` with an iterable of tags. Looking
 A min-heap keeps an item with the smallest key at index zero. Its underlying list has only the heap invariant, so iterating the list does not provide full priority order. `heapify` builds the heap in linear time, `heappop` removes the minimum in logarithmic time, and `heappush` adds new work in logarithmic time. This fits repeated requests for the next item, especially if work can arrive between requests. For a complete sorted report over a fixed input, do one sort and then iterate through it.
 
 The entries are `(priority, index, book)`. Tuple comparison first uses priority, then uses the unique import position to break ties. This preserves the selected policy and also means comparison never reaches the book objects, which have no defined ordering. The heap contains references to the same book objects as the index. Popping an entry removes it from this scheduling view only. [Collections module](https://docs.python.org/3.14/library/collections.html) · [Heap queue operations](https://docs.python.org/3.14/library/heapq.html)
+
+
+## Worked variations · Compute three answers from one index
+
+```python
+by_author = defaultdict(list)
+tag_counts = Counter()
+for book in by_isbn.values():
+    by_author[book.author].append(book.title)
+    tag_counts.update(book.tags)
+```
+
+Follow a confirmed record to its two outputs. Its author selects one list for the title, and its tags contribute independently to a count. An unknown author returns `None` through `.get`, and an unknown tag yields zero through counter subscription. Neither access creates an entry in those specific forms. Change the group read to `by_author["Unknown"]` and the factory creates an empty list.
+
+The scheduling view uses a different key for the same records.
+
+```python
+queue = [
+    (book.priority, index, book)
+    for index, book in enumerate(by_isbn.values())
+]
+heapify(queue)
+```
+
+The first two entries with priority 1 compare by index. The earlier one is popped first. Build `queue` from the last-record dictionary and the priority-zero replacement would go first. Popping either queue changes only that scheduling view, so the original index can still produce an arrival-order report.
 
 ## Reading-list lab
 
@@ -57,3 +95,14 @@ Both Austen books have priority 1. `Pride and Prejudice` wins the tie because it
 - Specify duplicate and tie policies before choosing a data structure.
 - Use `defaultdict` to build groups and `Counter` to count occurrences. Pay attention to how each type handles missing keys.
 - Use a heap for repeated priority decisions and store an explicit tie-breaker when equal priorities must keep arrival order.
+
+## Check your understanding
+
+A tie policy now calls for alphabetical order, with arrival order retained when the titles are identical. Which tuple would you put in the heap, and why would the arrival index still matter?
+
+<details>
+<summary>Answer</summary>
+
+Use `(priority, title, index, book)`. Equal priorities fall through to the title. If both titles are also equal, the unique arrival index breaks the tie before Python reaches the unorderable book objects.
+
+</details>
