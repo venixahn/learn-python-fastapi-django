@@ -6,6 +6,18 @@
 
 A reading list might come from a collection already in memory or a stream that has only produced its first row. Both work with `for`, but they can differ in whether a second traversal begins again and whether a partially consumed traversal still owns a resource.
 
+
+Suppose two readers start from the same set of pages. If one reads twice, has the other missed its first page?
+
+```python
+pages = ReadingRange(4, 7)
+first = iter(pages)
+second = iter(pages)
+print(next(first), next(first), next(second))
+```
+
+The range supplies a distinct cursor at each `iter(pages)`. The first advances from 4 through 5, and the second still starts at 4. Passing `first` to another consumer is a different operation because `iter(first)` returns that already-advanced cursor.
+
 ## Iterable and iterator
 
 `iter(source)` asks for an iterator. The iterator carries traversal state and provides `__next__`, which returns another item or raises `StopIteration`. An iterator implements `__iter__` by returning itself and should remain exhausted after it first raises `StopIteration`. A reusable iterable can return a new iterator from each call to `iter`, as a list or our `ReadingRange` does. A generator object is itself an iterator, with one traversal. [Python iterator types](https://docs.python.org/3.14/library/stdtypes.html#iterator-types)
@@ -23,6 +35,20 @@ while True:
 ```
 
 Only `next(cursor)` is inside the `try`. Putting the loop body in that `try` could misread a `StopIteration` raised by `visit` as exhaustion of `source`. `next(cursor, default)` converts normal exhaustion to a default value when that simplifies the consumer. [Python `for` statement](https://docs.python.org/3.14/reference/compound_stmts.html#the-for-statement)
+
+
+Inside `PageIterator`, the state changes in one place.
+
+```python
+def __next__(self):
+    if self.next_page >= self.stop:
+        raise StopIteration
+    page = self.next_page
+    self.next_page += 1
+    return page
+```
+
+After the three calls above, only page 6 remains on the first cursor. Iterating it again after exhaustion yields nothing, while a fresh cursor from `pages` traverses all three pages.
 
 ### Worked experiment · Two cursors, one iterable
 
@@ -61,6 +87,23 @@ The code deliberately keeps a reference to the source generator. After `break` i
 
 The demonstration gives an existing in-memory stream to the generator so the caller can observe `.closed`. Closing a generator that has never been started cannot run resource-management code inside its body. When a caller opens a resource that needs a guaranteed close even if no item is requested, give that caller a `with` block around the resource. Another option is to acquire the resource inside the generator on its first step and close that generator explicitly when done.
 
+
+Before reading the trace, consider each handoff in the experiment.
+
+```python
+titles = read_titles(stream)
+with closing(titles):
+    shortened = (title.lower() for title in titles)
+    for title in shortened:
+        print("first normalized title:", title)
+        break
+```
+
+1. Creating `titles` leaves the generator in `GEN_CREATED`. No input has been read.
+2. One pull on `shortened` makes the source enter its context and read twice. The blank line yields no value, so the next line supplies the first real title.
+3. Breaking leaves both the tracking reference and the generator's frame alive. The stream stays open at its suspended yield.
+4. Exiting `closing` closes `titles`, which unwinds the stream's context. Further calls to `next` show exhaustion.
+
 ### Worked experiment · Stop after the first useful line
 
 Run from the repo root. [lazy_pipeline.py](../../code/part-2-collections-and-runtime/11-iterators-generators-and-lazy-work/lazy_pipeline.py)
@@ -86,3 +129,21 @@ next after close: no further titles
 - A reusable iterable can create independent cursors. A generator object carries the state of a single suspended execution.
 - Trace a lazy pipeline from the consumer backward to see how much each step reads.
 - Give the resource an explicit owner and close path for early exits.
+
+## Check your understanding
+
+How many iterations of the generator's body does this perform, and what is left?
+
+```python
+values = (number * 10 for number in (1, 2, 3))
+first = iter(values)
+second = iter(values)
+print(next(first), next(second), list(first))
+```
+
+<details>
+<summary>Answer</summary>
+
+It prints `10 20 [30]`. Both names point to the same iterator. The two calls advance its single cursor twice, and constructing the list uses the final value.
+
+</details>
