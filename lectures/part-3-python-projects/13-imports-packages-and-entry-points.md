@@ -4,6 +4,8 @@
 
 **Goal.** Explain why Python executes a module, where it looks for one, and why the same file can behave differently when run by path or by module name.
 
+Run the same source file as a script and as a module. Both runs set `__name__` to `"__main__"`. Why can only one of them resolve `from .catalog import TITLE`? Keep track of the module being executed and the package context Python uses to resolve that import.
+
 ## Resolve, cache, execute, bind
 
 An import has two visible jobs. It obtains a module object and binds a name in the caller. The first look is in `sys.modules`, the interpreter-wide mapping from fully qualified import names to modules. Otherwise, finders look for a module specification and a loader uses it to initialize the module. The common path-based finder searches locations from `sys.path` for a top-level name, or from a parent package's `__path__` for a child. Other finders can supply built-in or frozen modules.
@@ -19,6 +21,21 @@ flowchart LR
     Create --> Execute["Execute top-level code"]
     Execute --> Bind
 ```
+
+## Look up a module before deciding to execute it
+
+The probe asks two different questions of the import system.
+
+```python
+name = "reading_demo.catalog"
+spec = importlib.util.find_spec(name)
+first = importlib.import_module(name)
+second = importlib.import_module(name)
+```
+
+1. Finding the child requires consulting the parent's package path, so Python loads `reading_demo`. The specification tells us where `catalog.py` lives while the child itself remains absent from `sys.modules`.
+2. The first import initializes the child. The line `executing reading_demo.catalog` comes from the module body, so it marks execution and differs from the earlier location report.
+3. The second import gets the already-initialized object. The identity expression in the probe compares both references to the exact object stored under the qualified name.
 
 ## Catch a circular import at the point it fails
 
@@ -40,6 +57,19 @@ cycle: ImportError
 partially initialized: True
 failed module cached: False
 ```
+
+Here is the dependency at the line where the imports meet.
+
+```python
+# alpha.py
+from . import beta
+TITLE = "The Odyssey"
+
+# beta.py
+from .alpha import TITLE
+```
+
+Python caches the alpha module, starts its first statement, then initializes beta. Beta can find the alpha module in the cache. The assignment to `TITLE` is still below alpha's paused import, and beta needs that specific attribute immediately. The exception interrupts both initializations before alpha can bind the title.
 
 A cycle can work when the modules only access each other's names after initialization. Here, resolving the name immediately fails. Python removes a failed module from the cache. Successfully imported dependencies can still be cached. A stable way to break this cycle is to put the shared constant in a third module that can be imported independently of the first two.
 
@@ -72,6 +102,14 @@ executing reading_demo.catalog
 title: The Odyssey
 ```
 
+| Evidence | Run by file | Run with `-m` |
+| --- | --- | --- |
+| `__name__` | `__main__` | `__main__` |
+| `__package__` | `None` | `reading_demo` |
+| Dot in `from .catalog` | Has no package to start from | Starts at `reading_demo` |
+
+The successful run depends on the package context recorded in the second and third lines. Putting the guard in both files would leave those values unchanged.
+
 In either mode, the main guard separates work needed by the command from work that runs merely because a module is imported. A package can also supply `__main__.py` to support `python -m package`. Lesson 14 adds an installed command that calls a named function. [Python command-line interface](https://docs.python.org/3.14/using/cmdline.html#cmdoption-m)
 
 ## Recap
@@ -79,3 +117,14 @@ In either mode, the main guard separates work needed by the command from work th
 - Diagnose import location with the module specification and the import path.
 - Follow initialization order when one module sees another before its attributes have been set.
 - Select execution by file, by module, or by installed command according to the package context you need.
+
+## Check your understanding
+
+Suppose a library has a top-level `print("loading")`. A script runs `import library as first` and then `import library as second`. With a fresh interpreter, how often does the print run? What does `first is second` test?
+
+<details>
+<summary>Answer</summary>
+
+It prints once. The two import statements bind distinct names in the script to the same initialized module. Both look up the qualified key `library` in `sys.modules`, so the identity test succeeds.
+
+</details>
